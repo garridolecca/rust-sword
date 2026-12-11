@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["crates/rsword-core", "crates/rsword-wasm", "src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[profile.release]
+lto = true
+opt-level = 3
+codegen-units = 1
+
+[profile.release.package.rsword-wasm]
+opt-level = "s"

@@ -1,0 +1,6 @@
+/target
+/data-raw
+/ui/pkg
+/dist
+node_modules
+src-tauri/gen

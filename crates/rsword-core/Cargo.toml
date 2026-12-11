@@ -1,0 +1,10 @@
+[package]
+name = "rsword-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bible engine for Rust-Sword: references, texts, Strong's, search, commentary, dictionary"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
