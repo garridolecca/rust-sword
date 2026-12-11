@@ -28,6 +28,22 @@ pub struct ResourceMeta {
     pub file: String,
     #[serde(default)]
     pub strongs: bool,
+    /// commentaries: one file per book, `<stem>-<BB>.json`
+    #[serde(default)]
+    pub split: bool,
+    /// books covered (split resources)
+    #[serde(default)]
+    pub books: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub year: Option<u32>,
+}
+
+impl ResourceMeta {
+    fn book_file(&self, book: u32) -> String {
+        format!("{}-{:02}.json", self.file.trim_end_matches(".json"), book)
+    }
 }
 
 #[derive(Deserialize)]
@@ -111,7 +127,7 @@ pub struct Library {
     bibles: HashMap<String, Bible>,
     lexicon: Option<HashMap<String, LexEntry>>,
     xrefs: Option<HashMap<String, Vec<Vec<u32>>>>,
-    commentaries: HashMap<String, CommentaryFile>,
+    commentaries: HashMap<(String, u32), CommentaryFile>,
     dictionaries: HashMap<String, Dictionary>,
     /// chapters per book, from the first loaded Bible
     chapter_counts: Vec<u32>,
@@ -154,9 +170,13 @@ impl Library {
             }
             let _ = &bible.abbr;
             self.bibles.insert(abbr, bible);
-        } else if let Some(c) = m.commentaries.iter().find(|c| c.file == name) {
-            let abbr = c.abbr.clone();
-            self.commentaries.insert(abbr, serde_json::from_str(text).map_err(|e| e.to_string())?);
+        } else if let Some((c, book)) = m
+            .commentaries
+            .iter()
+            .find_map(|c| c.books.iter().find(|b| c.book_file(**b) == name).map(|b| (c, *b)))
+        {
+            let key = (c.abbr.clone(), book);
+            self.commentaries.insert(key, serde_json::from_str(text).map_err(|e| e.to_string())?);
         } else if let Some(d) = m.dictionaries.iter().find(|d| d.file == name) {
             let abbr = d.abbr.clone();
             let f: DictionaryFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
@@ -230,13 +250,17 @@ impl Library {
             None => Err(Need(self.manifest()?.xrefs.clone())),
         }
     }
-    fn commentary(&self, abbr: &str) -> R<&CommentaryFile> {
-        if let Some(c) = self.commentaries.get(abbr) {
-            return Ok(c);
-        }
+    /// `Ok(None)` when the commentary has nothing on this book.
+    fn commentary(&self, abbr: &str, book: u32) -> R<(ResourceMeta, Option<&CommentaryFile>)> {
         let m = self.manifest()?;
         let meta = m.commentaries.iter().find(|c| c.abbr == abbr).unwrap_or(&m.commentaries[0]);
-        self.commentaries.get(&meta.abbr).ok_or(Need(meta.file.clone()))
+        if !meta.books.contains(&book) {
+            return Ok((meta.clone(), None));
+        }
+        match self.commentaries.get(&(meta.abbr.clone(), book)) {
+            Some(c) => Ok((meta.clone(), Some(c))),
+            None => Err(Need(meta.book_file(book))),
+        }
     }
     fn dictionary(&self, abbr: &str) -> R<&Dictionary> {
         if let Some(d) = self.dictionaries.get(abbr) {
@@ -358,24 +382,51 @@ impl Library {
                 json!({ "label": label(id, None), "items": out })
             }
             "commentary" => {
+                // filter: "chapter" (whole chapter, verse's section focused) or
+                // "verse" (only what comments on the selected verse)
                 let (book, ch, verse) = (n("book"), n("chapter"), n("verse"));
-                let c = self.commentary(&s("abbr"))?;
-                let secs = c.chapters.get(&(book * 1000 + ch).to_string()).cloned().unwrap_or_default();
-                // focus the section covering the verse; the source sometimes
-                // under-states a range, so fall back to the nearest preceding one
+                let by_verse = s("filter") == "verse";
+                let (meta, file) = self.commentary(&s("abbr"), book)?;
+                let secs = file
+                    .and_then(|c| c.chapters.get(&(book * 1000 + ch).to_string()).cloned())
+                    .unwrap_or_default();
                 let target = vid(book, ch, verse.max(1));
-                let covering = secs.iter().position(|(st, en, _)| target >= *st && target <= *en);
-                let preceding = secs.iter().rposition(|(st, _, _)| *st <= target);
-                let focus_idx = if verse > 0 { covering.or(preceding) } else { None };
+                let covers = |st: u32, en: u32| target >= st && target <= en;
+                let whole = |st: u32, en: u32| verse_of(st) <= 1 && verse_of(en) >= 999 && chapter_of(st) == chapter_of(en);
+                // focus: most specific covering section; the source sometimes
+                // under-states a range, so fall back to the nearest preceding one
+                let focus_idx = if verse == 0 {
+                    None
+                } else {
+                    secs.iter()
+                        .enumerate()
+                        .filter(|(_, (st, en, _))| covers(*st, *en) && !whole(*st, *en))
+                        .min_by_key(|(_, (st, en, _))| en - st)
+                        .map(|(i, _)| i)
+                        .or_else(|| secs.iter().rposition(|(st, en, _)| *st <= target && !whole(*st, *en)))
+                        .or_else(|| secs.iter().position(|(st, en, _)| covers(*st, *en)))
+                };
                 let items: Vec<Value> = secs
                     .iter()
                     .enumerate()
+                    .filter(|(i, _)| !by_verse || Some(*i) == focus_idx)
                     .map(|(i, (st, en, html))| {
-                        let focus = Some(i) == focus_idx;
-                        json!({ "start": st, "end": en, "label": label(*st, Some(*en)), "html": html, "focus": focus })
+                        let lbl = if whole(*st, *en) {
+                            format!("{} {} (introduction)", refs::book_name(book), chapter_of(*st))
+                        } else {
+                            label(*st, Some(*en))
+                        };
+                        json!({ "start": st, "end": en, "label": lbl, "html": html, "focus": Some(i) == focus_idx })
                     })
                     .collect();
-                json!({ "title": format!("{} {}", refs::book_name(book), ch), "items": items })
+                json!({
+                    "title": if by_verse { label(target, None) } else { format!("{} {}", refs::book_name(book), ch) },
+                    "abbr": meta.abbr,
+                    "name": meta.name,
+                    "author": meta.author,
+                    "covers_book": meta.books.contains(&book),
+                    "items": items,
+                })
             }
             "strongs" => {
                 let num = normalize_strongs(&s("num"));

@@ -19,7 +19,10 @@ const HL_COLORS = ["yellow", "green", "blue", "pink", "orange"];
 const DEFAULT_SETTINGS = {
   theme: "light", fontSize: 19, font: "serif", redLetter: true, strongs: "hover",
   layout: "paragraph", studyWidth: 440,
+  studyScale: 1, showBible: true, showStudy: true, commFilter: "chapter", comm: "MHCC",
 };
+const SIZES = [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 24, 26, 28, 30, 32, 36];
+const STUDY_SCALES = [0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5, 1.7];
 
 const S = {
   info: null,
@@ -65,6 +68,16 @@ function applySettings() {
   document.documentElement.dataset.theme = st.theme;
   document.documentElement.style.setProperty("--bible-size", st.fontSize + "px");
   document.documentElement.style.setProperty("--study-w", st.studyWidth + "px");
+  // one text-size control drives everything: Bible, commentaries, lexicon,
+  // dictionary, compare, notes, search results, tooltips
+  const scale = st.fontSize / 19;
+  document.documentElement.style.setProperty("--s", scale.toFixed(3));
+  document.documentElement.style.setProperty("--ss", (scale * st.studyScale).toFixed(3));
+  if (!st.showBible && !st.showStudy) st.showBible = true;
+  $("#app").classList.toggle("hide-bible", !st.showBible);
+  $("#app").classList.toggle("hide-study", !st.showStudy);
+  $("#tog-bible").classList.toggle("on", st.showBible);
+  $("#tog-study").classList.toggle("on", st.showStudy);
   const bt = $("#bible-text");
   bt.classList.toggle("sans", st.font === "sans");
   bt.classList.toggle("red-letter", st.redLetter);
@@ -248,17 +261,7 @@ async function renderStudy() {
   const stale = () => token !== renderStudy.token;
   try {
     switch (S.tab) {
-      case "commentary": {
-        const d = await rpc("commentary", { abbr: S.comm, book: S.book, chapter: S.chapter, verse: S.verse });
-        if (stale()) return;
-        head.innerHTML = `<h3>${esc(d.title)}</h3>${select("comm", S.info.commentaries, S.comm)}`;
-        body.innerHTML = d.items.length ? d.items.map((s) =>
-          `<div class="comm-sec${s.focus ? " focus" : ""}" data-start="${s.start}"><h4 data-goto="${s.start}">${esc(s.label)}</h4>${s.html}</div>`).join("")
-          : `<p class="muted">No comments on ${esc(d.title)} in this commentary.</p>`;
-        const f = $(".comm-sec.focus", body);
-        if (f) body.scrollTo({ top: f.offsetTop - body.offsetTop - 8, behavior: "smooth" });
-        break;
-      }
+      case "commentary": await renderCommentary(stale); break;
       case "xrefs": {
         const d = await rpc("xrefs", { id, bible: S.bibles[0] });
         if (stale()) return;
@@ -286,6 +289,47 @@ async function renderStudy() {
     body.innerHTML = `<p class="muted">Could not load: ${esc(e.message)}</p>`;
   }
 }
+
+async function renderCommentary(stale) {
+  const head = $("#study-head"), body = $("#study-body");
+  const st = U.settings;
+  const comms = S.info.commentaries;
+  const all = S.comm === "ALL";
+  const filter = all ? "verse" : st.commFilter;
+  const ref = filter === "verse" ? refLabel(vid(S.book, S.chapter, S.verse)) : `${bookName(S.book)} ${S.chapter}`;
+  head.innerHTML = `<div class="comm-bar">
+      <div class="comm-chips">${comms.map((c) =>
+        `<button data-comm="${c.abbr}" class="${S.comm === c.abbr ? "on" : ""} ${c.books.includes(S.book) ? "" : "none"}" title="${esc(c.name)}${c.books.includes(S.book) ? "" : " (nothing on " + esc(bookName(S.book)) + ")"}">${esc(shortComm(c))}</button>`).join("")}
+        <button data-comm="ALL" class="${all ? "on" : ""}" title="Every commentary on the selected verse">All</button></div>
+      <div class="comm-row">
+        <h3 class="grow">${esc(ref)}</h3>
+        <div class="seg mini-seg" title="Show the whole chapter, or only comments on the selected verse">
+          <button data-commfilter="chapter" class="${filter === "chapter" ? "on" : ""}" ${all ? "disabled" : ""}>Chapter</button><button data-commfilter="verse" class="${filter === "verse" ? "on" : ""}">Verse</button>
+        </div>
+        <div class="seg mini-seg" title="Commentary text size"><button data-ss="-1">A−</button><button data-ss="1">A+</button></div>
+      </div></div>`;
+  const list = all ? comms.filter((c) => c.books.includes(S.book)) : [comms.find((c) => c.abbr === S.comm) || comms[0]];
+  const results = [];
+  for (const c of list) {
+    results.push(await rpc("commentary", { abbr: c.abbr, book: S.book, chapter: S.chapter, verse: S.verse, filter }));
+    if (stale()) return;
+  }
+  const sec = (s) => `<div class="comm-sec${s.focus && filter === "chapter" ? " focus" : ""}" data-start="${s.start}"><h4 data-goto="${s.start}">${esc(s.label)}</h4>${s.html}</div>`;
+  let html = "";
+  for (const d of results) {
+    if (all) html += `<div class="comm-src"><span>${esc(d.name)}</span><span>${esc(d.author ?? "")}</span></div>`;
+    if (!d.covers_book) html += `<p class="muted">${esc(d.name)} has no commentary on ${esc(bookName(S.book))}. Try ${esc(comms.filter((c) => c.books.includes(S.book)).map(shortComm).join(" or ") || "another book")}.</p>`;
+    else if (!d.items.length) html += `<p class="muted">No comment on ${esc(ref)}.</p>`;
+    else html += d.items.map(sec).join("");
+  }
+  if (!all && results[0]) html += `<p class="muted" style="font-size:12px;margin-top:14px">${esc(results[0].name)}${results[0].author ? " · " + esc(results[0].author) : ""} · public domain</p>`;
+  body.innerHTML = html;
+  const f = filter === "chapter" && $(".comm-sec.focus", body);
+  if (f) body.scrollTo({ top: f.offsetTop - body.offsetTop - 8, behavior: "smooth" });
+  else body.scrollTop = 0;
+}
+
+const shortComm = (c) => ({ MHCC: "Matthew Henry", CALVIN: "Calvin", RYLE: "J.C. Ryle" }[c.abbr] || c.abbr);
 
 function select(kind, list, cur) {
   if (list.length < 2) return `<span class="muted" style="font-size:12px">${esc(list[0]?.name ?? "")}</span>`;
@@ -496,7 +540,10 @@ function renderSettings(body) {
   const opt = (k, pairs) => `<select data-setting="${k}">${pairs.map(([v, l]) => `<option value="${v}" ${String(st[k]) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
   body.innerHTML = `
     <div class="setting"><label>Theme</label>${opt("theme", [["light", "Light"], ["sepia", "Sepia"], ["dark", "Dark"]])}</div>
-    <div class="setting"><label>Text size</label>${opt("fontSize", [15, 16, 17, 18, 19, 20, 22, 24, 26, 28].map((n) => [n, n + " px"]))}</div>
+    <div class="setting"><label>Text size<small>Everything: Bible, commentaries, dictionary, lexicon, notes, search</small></label>${opt("fontSize", SIZES.map((n) => [n, n + " px"]))}</div>
+    <div class="setting"><label>Study panel size<small>Extra scaling for commentaries &amp; tools</small></label>${opt("studyScale", STUDY_SCALES.map((n) => [n, Math.round(n * 100) + "%"]))}</div>
+    <div class="setting"><label>Panels</label><span style="display:flex;gap:10px"><label><input type="checkbox" data-panel="showBible" ${st.showBible ? "checked" : ""}/> Bible</label><label><input type="checkbox" data-panel="showStudy" ${st.showStudy ? "checked" : ""}/> Commentary &amp; study</label></span></div>
+    <div class="setting"><label>Commentary shows</label>${opt("commFilter", [["chapter", "Whole chapter"], ["verse", "Selected verse only"]])}</div>
     <div class="setting"><label>Bible font</label>${opt("font", [["serif", "Serif"], ["sans", "Sans-serif"]])}</div>
     <div class="setting"><label>Layout<small>For a single Bible</small></label>${opt("layout", [["paragraph", "Paragraphs"], ["verse", "Verse per line"]])}</div>
     <div class="setting"><label>Words of Christ in red</label>${opt("redLetter", [["true", "On"], ["false", "Off"]])}</div>
@@ -633,6 +680,24 @@ function bindEvents() {
     applySettings(); persist();
   };
   $("#btn-settings").onclick = () => openDrawer("settings");
+  const bump = (d) => {
+    const i = SIZES.indexOf(U.settings.fontSize);
+    U.settings.fontSize = SIZES[Math.max(0, Math.min(SIZES.length - 1, (i < 0 ? 6 : i) + d))];
+    applySettings(); persist(); status(`Text size ${U.settings.fontSize}px`);
+  };
+  $("#size-down").onclick = () => bump(-1);
+  $("#size-up").onclick = () => bump(1);
+  $("#tog-bible").onclick = () => {
+    U.settings.showBible = !U.settings.showBible;
+    if (!U.settings.showBible) U.settings.showStudy = true;
+    applySettings(); persist();
+  };
+  $("#tog-study").onclick = () => {
+    U.settings.showStudy = !U.settings.showStudy;
+    if (!U.settings.showStudy) U.settings.showBible = true;
+    applySettings(); persist();
+    if (U.settings.showStudy) renderStudy();
+  };
   $("#drawer-close").onclick = () => openDrawer(S.drawer);
   $$("#rail button").forEach((b) => (b.onclick = () => openDrawer(b.dataset.drawer)));
   $$("#study-tabs button").forEach((b) => (b.onclick = () => { S.tab = b.dataset.tab; renderStudy(); persist(); }));
@@ -710,6 +775,17 @@ function bindEvents() {
     $("#tooltip").hidden = true; $("#tooltip").dataset.for = "";
     if (!e.target.closest("#book-picker, #ref-btn")) $("#book-picker").hidden = true;
     if (!e.target.closest("#verse-menu")) $("#verse-menu").hidden = true;
+    const ct = e.target.closest("[data-comm],[data-commfilter],[data-ss]");
+    if (ct) {
+      if (ct.dataset.comm) { S.comm = ct.dataset.comm; if (S.comm !== "ALL") U.settings.comm = S.comm; }
+      if (ct.dataset.commfilter) U.settings.commFilter = ct.dataset.commfilter;
+      if (ct.dataset.ss) {
+        const i = STUDY_SCALES.indexOf(U.settings.studyScale);
+        U.settings.studyScale = STUDY_SCALES[Math.max(0, Math.min(STUDY_SCALES.length - 1, (i < 0 ? 2 : i) + +ct.dataset.ss))];
+        applySettings(); persist(); return;
+      }
+      persist(); return renderStudy();
+    }
     const t = e.target.closest("[data-goto],[data-ref],[data-strong],[data-term],[data-find-strong],[data-dist],[data-del-bookmark],[data-del-note],[data-open-bible],[data-parallel],#add-bookmark,#plan-start,#export-user,#import-user");
     if (!t || t.closest("#bible-text")) return;
     e.preventDefault();
@@ -744,14 +820,19 @@ function bindEvents() {
 
   document.addEventListener("change", (e) => {
     const t = e.target;
-    if (t.dataset.select === "comm") { S.comm = t.value; renderStudy(); }
     if (t.dataset.setting) {
       let v = t.value;
-      if (t.dataset.setting === "fontSize") v = +v;
+      if (t.dataset.setting === "fontSize" || t.dataset.setting === "studyScale") v = +v;
       if (t.dataset.setting === "redLetter") v = v === "true";
       U.settings[t.dataset.setting] = v;
       applySettings(); persist();
       if (t.dataset.setting === "layout") renderChapter().then(() => selectVerse(S.verse));
+      if (t.dataset.setting === "commFilter") renderStudy();
+    }
+    if (t.dataset.panel) {
+      U.settings[t.dataset.panel] = t.checked;
+      applySettings(); persist();
+      if (S.drawer === "settings") renderSettings($("#drawer-body"));
     }
     if (t.dataset.planDay !== undefined) {
       if (t.checked) U.plan.done[t.dataset.planDay] = Date.now(); else delete U.plan.done[t.dataset.planDay];
@@ -882,6 +963,7 @@ async function boot() {
   if (last?.bibles?.length) S.bibles = last.bibles.filter((b) => S.info.bibles.some((x) => x.abbr === b));
   if (!S.bibles.length) S.bibles = [S.info.bibles[0].abbr];
   if (last?.tab) S.tab = last.tab;
+  if (S.info.commentaries.some((c) => c.abbr === U.settings.comm)) S.comm = U.settings.comm;
   // deep link: #jn3:16
   const hash = decodeURIComponent(location.hash.slice(1));
   const fromHash = hash ? await rpc("parse", { text: hash }) : null;

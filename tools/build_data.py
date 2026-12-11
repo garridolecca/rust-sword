@@ -8,7 +8,7 @@ Verse markup used in bible files (parsed by rsword-core):
     [word]       translator-supplied word (italics in the KJV)
     ‹ ... ›      words of Christ (red letter)
 """
-import gzip, html, json, re, sys, zipfile
+import html, json, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -187,75 +187,63 @@ def thml_to_html(fragment):
             return f'<a data-ref="{v}">{inner}</a>'
         except (KeyError, ValueError, IndexError):
             return inner
-    s = re.sub(r'<scripRef[^>]*?parsed="([^"]*)"[^>]*>(.*?)</scripRef>', ref, fragment, flags=re.S)
+    s = re.sub(r"<note\b.*?</note>", "", fragment, flags=re.S)
+    s = re.sub(r'<scripRef[^>]*?parsed="([^"]*)"[^>]*>(.*?)</scripRef>', ref, s, flags=re.S)
     s = re.sub(r"<scripRef[^>]*>(.*?)</scripRef>", r"\1", s, flags=re.S)
     s = re.sub(r"<(/?)(p|b|i|em|strong|br)\b[^>]*?(/?)>", lambda m: f"<{m.group(1)}{m.group(2)}{m.group(3)}>", s)
     s = re.sub(r"<(?!/?(?:p|b|i|em|strong|br|a)\b)[^>]+>", "", s)
     s = re.sub(r'<a (?!data-ref)[^>]*>', "", s)
+    s = re.sub(r"<p>\s*</p>", "", s)
     s = re.sub(r"\s+", " ", s).strip()
     return s
 
 
-def build_mhcc():
+def verse_counts():
+    """{book: [verses in chapter 1, 2, ...]} from the KJV."""
+    counts = {}
+    for vid_, _ in json.loads((OUT / "bible-kjv.json").read_text(encoding="utf-8"))["verses"]:
+        b, c, v = vid_ // 1_000_000, (vid_ // 1000) % 1000, vid_ % 1000
+        lst = counts.setdefault(b, [])
+        while len(lst) < c:
+            lst.append(0)
+        lst[c - 1] = max(lst[c - 1], v)
+    return counts
+
+
+def build_commentaries():
+    import build_commentaries as bc
+    ctx = sys.modules[__name__]
+    metas = []
+
+    # Matthew Henry's Concise
+    cb = bc.CommentaryBuilder(ctx, "MHCC", "Matthew Henry's Concise Commentary", "Matthew Henry", 1706)
     src = (RAW / "5508b1_mhcc.xml").read_text(encoding="utf-8")
-    out = {}
-    count = 0
-    # Each <scripCom/> marker owns the text up to the next marker or the next
-    # chapter/book division. Most books mark verse ranges; a few (e.g.
-    # Ecclesiastes) mark whole chapters (verse = 0).
-    markers = list(re.finditer(r'<scripCom[^>]*parsed="\|(\w+)\|(\d+)\|(\d+)\|(\d+)\|(\d+)"[^>]*/>', src))
-    for i, m in enumerate(markers):
-        book, c, v, c2, v2 = m.groups()
-        if book not in OSIS_IDX:
-            continue
-        stop = markers[i + 1].start() if i + 1 < len(markers) else len(src)
-        nxt_div = re.compile(r"<div[12]\b").search(src, m.end(), stop)
-        body = src[m.end(): nxt_div.start() if nxt_div else stop]
-        b = OSIS_IDX[book]
-        c, v, c2, v2 = int(c), int(v), int(c2), int(v2)
-        start = vid(b, c, max(v, 1))
-        # parsed = |Book|c|v|endC|endV  (endC/endV are 0 for a single verse)
-        if v == 0:
-            end = vid(b, c, 999)
-        elif c2:
-            end = vid(b, c2, v2 or 999)
-        else:
-            end = start
-        end = max(end, start)
-        body = re.sub(r"<h[23].*?</h[23]>", "", body, flags=re.S)
-        body = re.sub(r"<table.*?</table>", "", body, flags=re.S)
-        text = thml_to_html(body)
-        if not re.sub(r"<[^>]+>", "", text).strip():
-            continue
-        for ch in range(c, (end // 1000) % 1000 + 1):
-            out.setdefault(str(b * 1000 + ch), []).append([start, end, text])
-        count += 1
-    # Fallback: chapters whose comment carries no <scripCom> marker at all
-    # (e.g. Psalm 23) -> take the whole chapter division.
-    names = {re.sub(r"\W", "", n).lower(): i + 1 for i, (_, _, n) in enumerate(BOOKS)}
-    names.update({"psalm": 19, "songofsongs": 22, "canticles": 22})
-    div1s = list(re.finditer(r'<div1 title="([^"]*)"', src))
-    for j, d1 in enumerate(div1s):
-        b = names.get(re.sub(r"\W", "", d1.group(1)).lower())
-        if not b:
-            continue
-        stop1 = div1s[j + 1].start() if j + 1 < len(div1s) else len(src)
-        div2s = list(re.finditer(r'<div2 title="Chapter (\d+)"', src[d1.start():stop1]))
-        for k, d2 in enumerate(div2s):
-            ch = int(d2.group(1))
-            if str(b * 1000 + ch) in out:
-                continue
-            a = d1.start() + d2.end()
-            z = d1.start() + div2s[k + 1].start() if k + 1 < len(div2s) else stop1
-            body = src[a:z]
-            body = re.sub(r"<h[23].*?</h[23]>", "", body, flags=re.S)
-            body = re.sub(r"<table.*?</table>", "", body, flags=re.S)
-            text = thml_to_html(body[body.find(">") + 1:])
-            if re.sub(r"<[^>]+>", "", text).strip():
-                out[str(b * 1000 + ch)] = [[vid(b, ch, 1), vid(b, ch, 999), text]]
-                count += 1
-    write("comm-mhcc.json", {"abbr": "MHCC", "name": "Matthew Henry's Concise Commentary", "chapters": out})
-    print(f"  MHCC: {count} sections")
+    bc.parse_ccel_markers(cb, src)
+    bc.chapter_fallback(cb, src)
+    metas.append(cb.finish())
+
+    # John Calvin, Commentaries (45 volumes, Calvin Translation Society)
+    cb = bc.CommentaryBuilder(ctx, "CALVIN", "Calvin's Commentaries", "John Calvin", 1555)
+    for f in sorted((RAW / "calvin").glob("calcom*.xml")):
+        bc.parse_ccel_markers(cb, f.read_text(encoding="utf-8", errors="replace"), share_empty=True)
+    metas.append(cb.finish())
+
+    # J. C. Ryle, Expository Thoughts on the Gospels
+    cb = bc.CommentaryBuilder(ctx, "RYLE", "Ryle's Expository Thoughts on the Gospels", "J. C. Ryle", 1856)
+    bc.parse_ccel_markers(cb, (RAW / "ryle" / "matthew.xml").read_text(encoding="utf-8"))
+    counts = verse_counts()
+    for fname, book in [
+        ("expositorythough02ryle.txt", "MARK"),
+        ("g_expositorythoug07rylegoog.txt", "LUKE"),
+        ("g_expositorythoug05rylegoog.txt", "LUKE"),
+        ("expositorythough05ryle.txt", "JOHN"),
+        ("expositorythough06ryle.txt", "JOHN"),
+        ("expositorythough07ryle.txt", "JOHN"),
+    ]:
+        n = bc.parse_ryle_ocr(cb, RAW / "ryle" / fname, book, counts)
+        print(f"    Ryle {book} {fname}: {n} headings")
+    metas.append(cb.finish())
+    return metas
 
 
 def build_easton():
@@ -272,22 +260,27 @@ def build_easton():
 def write(name, obj):
     (OUT / name).write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
-
 if __name__ == "__main__":
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     print("Building Rust-Sword data ...")
+    for old in OUT.glob("comm-*.json"):
+        old.unlink()
     bibles = build_bibles()
     build_strongs()
     build_xrefs()
-    build_mhcc()
+    commentaries = build_commentaries()
     build_easton()
     books = [{"id": i + 1, "osis": o, "usfm": u, "name": n} for i, (u, o, n) in enumerate(BOOKS)]
     write("manifest.json", {
         "books": books,
         "bibles": bibles,
-        "commentaries": [{"abbr": "MHCC", "name": "Matthew Henry's Concise Commentary", "file": "comm-mhcc.json"}],
+        "commentaries": commentaries,
         "dictionaries": [{"abbr": "EBD", "name": "Easton's Bible Dictionary (1897)", "file": "dict-easton.json"}],
         "lexicon": "strongs.json",
         "xrefs": "xrefs.json",
     })
+    total = sum(f.stat().st_size for f in OUT.glob("*.json"))
     for f in sorted(OUT.glob("*.json")):
-        print(f"  {f.name:22s} {f.stat().st_size/1e6:6.2f} MB")
+        if not f.name.startswith("comm-"):
+            print(f"  {f.name:22s} {f.stat().st_size/1e6:6.2f} MB")
+    print(f"  total data {total/1e6:.1f} MB")
