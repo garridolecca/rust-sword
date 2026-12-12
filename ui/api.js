@@ -27,16 +27,62 @@ const FILE_LABELS = {
   "xrefs.json": "cross references",
 };
 
+// ---------------------------------------------------------------- modules
+// id -> { base, gz, title } for installed modules (set by the app)
+const moduleInfo = new Map();
+export function setModuleInfo(list) {
+  moduleInfo.clear();
+  for (const m of list) moduleInfo.set(m.abbr, m);
+}
+
+const MODULE_CACHE = "rust-sword-modules-v1";
+
+/** Download one module file (`<BB>.json`), transparently un-gzipping. */
+export async function fetchModuleFile(id, file, { cache = true } = {}) {
+  const m = moduleInfo.get(id);
+  if (!m) throw new Error(`module ${id} is not installed`);
+  const url = `${m.base}/${file}${m.gz ? ".gz" : ""}`;
+  let res = null, store = null;
+  if (cache && "caches" in window) {
+    try { store = await caches.open(MODULE_CACHE); res = await store.match(url); } catch {}
+  }
+  if (!res) {
+    res = await fetch(url);
+    if (!res.ok) throw new Error(`${id}/${file}: HTTP ${res.status}`);
+    if (store) { try { await store.put(url, res.clone()); } catch {} }
+  }
+  if (!m.gz) return res.text();
+  const stream = res.body.pipeThrough(new DecompressionStream("gzip"));
+  return new Response(stream).text();
+}
+
+export async function dropModuleCache(id) {
+  const m = moduleInfo.get(id);
+  if (!m || !("caches" in window)) return;
+  try {
+    const store = await caches.open(MODULE_CACHE);
+    for (const req of await store.keys()) if (req.url.startsWith(m.base + "/")) await store.delete(req);
+  } catch {}
+}
+
 function loadFile(name) {
   if (!pending.has(name)) {
     pending.set(name, (async () => {
-      onLoading(true, `Downloading ${FILE_LABELS[name] || name.replace(/\.json$/, "").replace(/^(bible|comm|dict)-/, "").toUpperCase()}…`);
+      const mod = name.match(/^mod\/([^/]+)\/(.+)$/);
+      const what = mod ? (moduleInfo.get(mod[1])?.title || mod[1]) : (FILE_LABELS[name] || name.replace(/\.json$/, "").replace(/^(bible|comm|dict)-/, "").toUpperCase());
+      onLoading(true, `Downloading ${what}…`);
       try {
-        const res = await fetch(`data/${name}`);
-        if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
-        const text = await res.text();
-        engine.loadFile(name, text);
+        if (mod) {
+          const text = await fetchModuleFile(mod[1], mod[2]);
+          if (tauri) await tauri.core.invoke("module_save", { id: mod[1], name: mod[2], data: text });
+          else engine.loadFile(name, text);
+        } else {
+          const res = await fetch(`data/${name}`);
+          if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`);
+          engine.loadFile(name, await res.text());
+        }
       } finally {
+        pending.delete(name);
         onLoading(false);
       }
     })());
@@ -46,15 +92,18 @@ function loadFile(name) {
 
 export async function rpc(cmd, args = {}) {
   let r;
-  if (tauri) {
-    r = await tauri.core.invoke("rpc", { cmd, args });
-  } else {
-    await ensureEngine();
-    for (let i = 0; i < 10; i++) {
+  // on the desktop the engine reads files itself; it only asks for module
+  // files that are not downloaded yet
+  for (let i = 0; i < 300; i++) {
+    if (tauri) {
+      r = await tauri.core.invoke("rpc", { cmd, args });
+    } else {
+      await ensureEngine();
       r = JSON.parse(engine.rpc(cmd, JSON.stringify(args)));
-      if (!r.need) break;
-      await loadFile(r.need);
     }
+    if (!r.need) break;
+    if (tauri && !r.need.startsWith("mod/")) break;
+    await loadFile(r.need);
   }
   if (r.error) throw new Error(r.error);
   if (r.need) throw new Error(`could not load ${r.need}`);
@@ -63,6 +112,10 @@ export async function rpc(cmd, args = {}) {
 
 // ---------------------------------------------------------------- user data
 const LS_KEY = "rust-sword-user";
+
+export function invokeDesktop(cmd, args) {
+  return tauri ? tauri.core.invoke(cmd, args) : Promise.resolve(null);
+}
 
 export async function loadUser() {
   try {

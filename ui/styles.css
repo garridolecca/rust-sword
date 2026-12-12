@@ -317,3 +317,34 @@ textarea.note:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--a
   .size-ctl { display: none; }
 }
 #app.hide-bible .study-body, #app.hide-bible .study-head { padding-left: max(16px, calc((100% - 900px) / 2)); padding-right: max(16px, calc((100% - 900px) / 2)); }
+
+/* ------------------------------------------------------------ v0.3: e-Sword-style commentary tabs */
+.ctabs { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: thin; border-bottom: 1px solid var(--border); margin: -4px -16px 2px; padding: 0 12px; }
+.ctab { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px 8px; font-size: calc(12.5px * min(var(--s), 1.2)); font-weight: 600; color: var(--text-2); white-space: nowrap; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; }
+.ctab:hover { background: var(--panel-2); color: var(--text); }
+.ctab.on { color: var(--accent-text); border-bottom-color: var(--accent); background: var(--accent-soft); }
+.ctab .cov { width: 6px; height: 6px; border-radius: 50%; background: transparent; flex: none; }
+.ctab[data-cov="verse"] .cov { background: var(--accent); }
+.ctab[data-cov="chapter"] .cov { background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3); }
+.ctab[data-cov="book"], .ctab[data-cov="none"], .ctab.none { opacity: .5; }
+.ctab.all { color: var(--text-3); }
+.ctab.add { padding: 7px 9px; color: var(--text-3); }
+.ctab.add svg { width: 14px; height: 14px; }
+.ctab[draggable="true"] { cursor: pointer; }
+.comm-srcline { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--border); font: italic calc(12.5px * var(--ss)) var(--font-ui); color: var(--text-3); }
+.approx { font-size: 12.5px; color: var(--text-3); background: var(--panel-2); border-radius: 8px; padding: 6px 10px; }
+.outline-ch { font: 600 11px var(--font-ui); letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); margin: 16px 0 4px; }
+.outline-item { border-bottom: 1px solid var(--border); }
+.outline-head { display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; padding: 8px 4px; font-size: calc(13.5px * var(--ss)); }
+.outline-head svg { width: 12px; height: 12px; color: var(--text-3); transition: transform .15s; align-self: center; }
+.outline-item.open .outline-head svg { transform: rotate(90deg); }
+.outline-head b { color: var(--accent-text); white-space: nowrap; }
+.outline-head span { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; font-style: italic; }
+.outline-head small { color: var(--text-3); margin-left: auto; white-space: nowrap; }
+.outline-item.focus > .outline-head { background: color-mix(in srgb, var(--sel) 60%, transparent); border-radius: 6px; }
+.outline-body { padding: 4px 8px 14px 24px; font: calc(15px * var(--ss))/1.65 var(--font-serif); }
+.mod-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.mod-row .grow { flex: 1; min-width: 0; }
+.mod-row b { display: block; font-size: 13px; }
+.mod-row small { display: block; color: var(--text-3); font-size: 11.5px; }
+.mod-row .btn { height: 28px; padding: 0 12px; }

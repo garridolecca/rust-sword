@@ -38,11 +38,25 @@ pub struct ResourceMeta {
     pub author: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub year: Option<u32>,
+    /// installed module: where its files come from (URL or folder); None = built in
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    /// "verse" (expository, anchored to verse ranges) or "refs" (sermons/treatises by passage)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub era: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<f32>,
 }
 
 impl ResourceMeta {
     fn book_file(&self, book: u32) -> String {
-        format!("{}-{:02}.json", self.file.trim_end_matches(".json"), book)
+        if self.base.is_some() {
+            format!("mod/{}/{:02}.json", self.abbr, book)
+        } else {
+            format!("{}-{:02}.json", self.file.trim_end_matches(".json"), book)
+        }
     }
 }
 
@@ -103,9 +117,37 @@ pub struct LexEntry {
     pub kjv: String,
 }
 
+/// One commentary section: verse range, HTML, and an optional source line
+/// ("Owen, Hebrews vol. 4, p. 233"). Stored as `[start, end, html]` or
+/// `[start, end, html, source]`.
+#[derive(Deserialize, Clone)]
+#[serde(from = "RawSec")]
+struct Sec {
+    start: u32,
+    end: u32,
+    html: String,
+    src: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RawSec {
+    Plain(u32, u32, String),
+    Sourced(u32, u32, String, String),
+}
+
+impl From<RawSec> for Sec {
+    fn from(r: RawSec) -> Self {
+        match r {
+            RawSec::Plain(start, end, html) => Sec { start, end, html, src: None },
+            RawSec::Sourced(start, end, html, src) => Sec { start, end, html, src: Some(src) },
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct CommentaryFile {
-    chapters: HashMap<String, Vec<(u32, u32, String)>>,
+    chapters: HashMap<String, Vec<Sec>>,
 }
 
 #[derive(Deserialize)]
@@ -129,6 +171,9 @@ pub struct Library {
     xrefs: Option<HashMap<String, Vec<Vec<u32>>>>,
     commentaries: HashMap<(String, u32), CommentaryFile>,
     dictionaries: HashMap<String, Dictionary>,
+    /// installed modules (commentaries for now), registered by the front end
+    modules: Vec<ResourceMeta>,
+    modules_dir: Option<std::path::PathBuf>,
     /// chapters per book, from the first loaded Bible
     chapter_counts: Vec<u32>,
 }
@@ -146,6 +191,22 @@ impl Library {
     /// Native: read files on demand from `dir`.
     pub fn with_data_dir(dir: impl Into<std::path::PathBuf>) -> Self {
         Library { data_dir: Some(dir.into()), ..Default::default() }
+    }
+
+    /// Native: folder that holds installed modules (`<dir>/<id>/<BB>.json`).
+    pub fn set_modules_dir(&mut self, dir: impl Into<std::path::PathBuf>) {
+        self.modules_dir = Some(dir.into());
+    }
+
+    /// All commentaries: built-in ones first, then installed modules.
+    fn all_commentaries(&self) -> Vec<&ResourceMeta> {
+        let mut v: Vec<&ResourceMeta> = self.manifest.iter().flat_map(|m| m.commentaries.iter()).collect();
+        for m in &self.modules {
+            if !v.iter().any(|b| b.abbr == m.abbr) {
+                v.push(m);
+            }
+        }
+        v
     }
 
     /// Load one data file (by its file name in the manifest).
@@ -173,6 +234,7 @@ impl Library {
         } else if let Some((c, book)) = m
             .commentaries
             .iter()
+            .chain(self.modules.iter())
             .find_map(|c| c.books.iter().find(|b| c.book_file(**b) == name).map(|b| (c, *b)))
         {
             let key = (c.abbr.clone(), book);
@@ -194,8 +256,17 @@ impl Library {
 
     /// Try to satisfy a `Need` from the data directory (native only).
     fn fetch(&mut self, need: &Need) -> bool {
-        let Some(dir) = &self.data_dir else { return false };
-        match std::fs::read_to_string(dir.join(&need.0)) {
+        let path = match need.0.strip_prefix("mod/") {
+            Some(rest) => match &self.modules_dir {
+                Some(d) => d.join(rest),
+                None => return false,
+            },
+            None => match &self.data_dir {
+                Some(d) => d.join(&need.0),
+                None => return false,
+            },
+        };
+        match std::fs::read_to_string(path) {
             Ok(text) => self.load_file(&need.0, &text).is_ok(),
             Err(_) => false,
         }
@@ -204,7 +275,21 @@ impl Library {
     /// JSON-in / JSON-out API used by both front ends.
     /// Returns `{"ok": ...}`, `{"need": file}` or `{"error": msg}`.
     pub fn rpc(&mut self, cmd: &str, args: &Value) -> Value {
-        for _ in 0..8 {
+        if cmd == "modules_set" {
+            // the front end registers the user's installed modules
+            let list: Vec<ResourceMeta> = args
+                .get("modules")
+                .and_then(|m| serde_json::from_value(m.clone()).ok())
+                .unwrap_or_default();
+            let keep: std::collections::HashSet<String> = list.iter().map(|m| m.abbr.clone()).collect();
+            let builtin: std::collections::HashSet<String> =
+                self.manifest.iter().flat_map(|m| m.commentaries.iter().map(|c| c.abbr.clone())).collect();
+            self.commentaries.retain(|(abbr, _), _| keep.contains(abbr) || builtin.contains(abbr));
+            self.modules = list.into_iter().map(|mut m| { m.base.get_or_insert_with(|| "installed".into()); m }).collect();
+            return json!({ "ok": self.modules.len() });
+        }
+        // a coverage check may need one file per installed module
+        for _ in 0..256 {
             match self.dispatch(cmd, args) {
                 Ok(Ok(v)) => return json!({ "ok": v }),
                 Ok(Err(e)) => return json!({ "error": e }),
@@ -253,7 +338,8 @@ impl Library {
     /// `Ok(None)` when the commentary has nothing on this book.
     fn commentary(&self, abbr: &str, book: u32) -> R<(ResourceMeta, Option<&CommentaryFile>)> {
         let m = self.manifest()?;
-        let meta = m.commentaries.iter().find(|c| c.abbr == abbr).unwrap_or(&m.commentaries[0]);
+        let all = self.all_commentaries();
+        let meta = all.iter().copied().find(|c| c.abbr == abbr).unwrap_or(&m.commentaries[0]);
         if !meta.books.contains(&book) {
             return Ok((meta.clone(), None));
         }
@@ -289,7 +375,7 @@ impl Library {
                 json!({
                     "books": books,
                     "bibles": m.bibles,
-                    "commentaries": m.commentaries,
+                    "commentaries": self.all_commentaries(),
                     "dictionaries": m.dictionaries,
                 })
             }
@@ -382,51 +468,113 @@ impl Library {
                 json!({ "label": label(id, None), "items": out })
             }
             "commentary" => {
-                // filter: "chapter" (whole chapter, verse's section focused) or
-                // "verse" (only what comments on the selected verse)
+                // filter: "verse" (only what comments on the selected verse),
+                // "chapter" (whole chapter, the verse's section focused) or
+                // "book" (outline of every section in the book; text on demand)
                 let (book, ch, verse) = (n("book"), n("chapter"), n("verse"));
-                let by_verse = s("filter") == "verse";
-                let (meta, file) = self.commentary(&s("abbr"), book)?;
-                let secs = file
-                    .and_then(|c| c.chapters.get(&(book * 1000 + ch).to_string()).cloned())
-                    .unwrap_or_default();
-                let target = vid(book, ch, verse.max(1));
-                let covers = |st: u32, en: u32| target >= st && target <= en;
-                let whole = |st: u32, en: u32| verse_of(st) <= 1 && verse_of(en) >= 999 && chapter_of(st) == chapter_of(en);
-                // focus: most specific covering section; the source sometimes
-                // under-states a range, so fall back to the nearest preceding one
-                let focus_idx = if verse == 0 {
-                    None
-                } else {
-                    secs.iter()
-                        .enumerate()
-                        .filter(|(_, (st, en, _))| covers(*st, *en) && !whole(*st, *en))
-                        .min_by_key(|(_, (st, en, _))| en - st)
-                        .map(|(i, _)| i)
-                        .or_else(|| secs.iter().rposition(|(st, en, _)| *st <= target && !whole(*st, *en)))
-                        .or_else(|| secs.iter().position(|(st, en, _)| covers(*st, *en)))
+                let filter = match s("filter").as_str() {
+                    "verse" => "verse",
+                    "book" => "book",
+                    _ => "chapter",
                 };
+                let (meta, file) = self.commentary(&s("abbr"), book)?;
+                let target = vid(book, ch, verse.max(1));
+                let refs_kind = meta.kind.as_deref() == Some("refs");
+                let head = |items: Vec<Value>, approx: bool| {
+                    json!({
+                        "title": match filter {
+                            "verse" => label(target, None),
+                            "book" => refs::book_name(book).to_string(),
+                            _ => format!("{} {}", refs::book_name(book), ch),
+                        },
+                        "filter": filter,
+                        "abbr": meta.abbr,
+                        "name": meta.name,
+                        "author": meta.author,
+                        "kind": meta.kind,
+                        "covers_book": meta.books.contains(&book),
+                        "approx": approx,
+                        "items": items,
+                    })
+                };
+                let Some(file) = file else { return Ok(Ok(head(vec![], false))) };
+                if filter == "book" {
+                    let mut keys: Vec<u32> = file.chapters.keys().filter_map(|k| k.parse().ok()).collect();
+                    keys.sort_unstable();
+                    let mut seen = std::collections::HashSet::new();
+                    let mut items = Vec::new();
+                    for k in keys {
+                        let c = k % 1000;
+                        for sec in &file.chapters[&k.to_string()] {
+                            // multi-chapter sections are stored under every chapter they span
+                            if !seen.insert((sec.start, sec.end, sec.html.len())) {
+                                continue;
+                            }
+                            items.push(json!({
+                                "chapter": c, "start": sec.start, "end": sec.end,
+                                "label": sec_label(sec, book), "src": sec.src,
+                                "words": sec.html.len() / 6,
+                                "focus": chapter_of(sec.start) <= ch && ch <= chapter_of(sec.end) && sec.start <= target && target <= sec.end,
+                            }));
+                        }
+                    }
+                    return Ok(Ok(head(items, false)));
+                }
+                let secs: &[Sec] = file.chapters.get(&(book * 1000 + ch).to_string()).map(Vec::as_slice).unwrap_or(&[]);
+                let (hits, approx) = verse_hits(secs, target, refs_kind);
+                let focus: Option<usize> = if verse == 0 { None } else { hits.first().copied() };
                 let items: Vec<Value> = secs
                     .iter()
                     .enumerate()
-                    .filter(|(i, _)| !by_verse || Some(*i) == focus_idx)
-                    .map(|(i, (st, en, html))| {
-                        let lbl = if whole(*st, *en) {
-                            format!("{} {} (introduction)", refs::book_name(book), chapter_of(*st))
-                        } else {
-                            label(*st, Some(*en))
-                        };
-                        json!({ "start": st, "end": en, "label": lbl, "html": html, "focus": Some(i) == focus_idx })
+                    .filter(|(i, _)| filter == "chapter" || hits.contains(i))
+                    .map(|(i, sec)| {
+                        json!({
+                            "start": sec.start, "end": sec.end, "label": sec_label(sec, book),
+                            "html": sec.html, "src": sec.src, "focus": Some(i) == focus,
+                        })
                     })
                     .collect();
-                json!({
-                    "title": if by_verse { label(target, None) } else { format!("{} {}", refs::book_name(book), ch) },
-                    "abbr": meta.abbr,
-                    "name": meta.name,
-                    "author": meta.author,
-                    "covers_book": meta.books.contains(&book),
-                    "items": items,
-                })
+                head(items, approx && filter == "verse")
+            }
+            "commentary_section" => {
+                // one section's text, for the Book outline
+                let (book, start, end) = (n("book"), n("start"), n("end"));
+                let (_, file) = self.commentary(&s("abbr"), book)?;
+                let sec = file.and_then(|f| {
+                    f.chapters
+                        .get(&(book * 1000 + chapter_of(start)).to_string())
+                        .and_then(|v| v.iter().find(|x| x.start == start && x.end == end))
+                });
+                match sec {
+                    Some(x) => json!({ "html": x.html, "src": x.src, "label": sec_label(x, book) }),
+                    None => Value::Null,
+                }
+            }
+            "coverage" => {
+                // which commentaries say something on this verse / chapter / book
+                let (book, ch, verse) = (n("book"), n("chapter"), n("verse"));
+                let target = vid(book, ch, verse.max(1));
+                let wanted: Vec<String> = a
+                    .get("abbrs")
+                    .and_then(Value::as_array)
+                    .map(|v| v.iter().filter_map(|x| x.as_str().map(String::from)).collect())
+                    .unwrap_or_default();
+                let mut out = serde_json::Map::new();
+                for abbr in wanted {
+                    let (_, file) = self.commentary(&abbr, book)?;
+                    let level = match file {
+                        None => "none",
+                        Some(f) => match f.chapters.get(&(book * 1000 + ch).to_string()) {
+                            None => "book",
+                            Some(secs) => {
+                                let exact = secs.iter().any(|x| target >= x.start && target <= x.end && !is_whole(x));
+                                if exact { "verse" } else { "chapter" }
+                            }
+                        },
+                    };
+                    out.insert(abbr, json!(level));
+                }
+                Value::Object(out)
             }
             "strongs" => {
                 let num = normalize_strongs(&s("num"));
@@ -522,6 +670,38 @@ impl Library {
             _ => return Ok(Err(format!("unknown command {cmd}"))),
         }))
     }
+}
+
+fn is_whole(x: &Sec) -> bool {
+    verse_of(x.start) <= 1 && verse_of(x.end) >= 999 && chapter_of(x.start) == chapter_of(x.end)
+}
+
+fn sec_label(x: &Sec, book: u32) -> String {
+    if is_whole(x) {
+        format!("{} {} (whole chapter)", refs::book_name(book), chapter_of(x.start))
+    } else {
+        label(x.start, Some(x.end))
+    }
+}
+
+/// Sections that comment on `target`, most specific first. For expository
+/// commentaries whose range under-states the text, fall back to the nearest
+/// preceding section (`approx` = true).
+fn verse_hits(secs: &[Sec], target: u32, refs_kind: bool) -> (Vec<usize>, bool) {
+    let mut exact: Vec<usize> =
+        (0..secs.len()).filter(|&i| target >= secs[i].start && target <= secs[i].end && !is_whole(&secs[i])).collect();
+    exact.sort_by_key(|&i| (secs[i].end - secs[i].start, i));
+    if !exact.is_empty() {
+        return (exact, false);
+    }
+    let whole: Vec<usize> = (0..secs.len()).filter(|&i| is_whole(&secs[i])).collect();
+    if refs_kind {
+        return (whole, false);
+    }
+    if let Some(i) = secs.iter().rposition(|x| x.start <= target && !is_whole(x)) {
+        return (vec![i], true);
+    }
+    (whole, false)
 }
 
 fn normalize_strongs(s: &str) -> String {

@@ -10,6 +10,38 @@ use tauri::{Manager, State};
 struct AppState {
     lib: Mutex<Library>,
     user_file: PathBuf,
+    modules_dir: PathBuf,
+}
+
+fn safe(part: &str) -> Result<&str, String> {
+    let ok = !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) && !part.contains("..");
+    if ok { Ok(part) } else { Err(format!("invalid name {part}")) }
+}
+
+/// Store one downloaded module file (`<modules>/<id>/<name>`); the web view
+/// downloads and decompresses, Rust only writes to disk.
+#[tauri::command]
+fn module_save(state: State<AppState>, id: String, name: String, data: String) -> Result<(), String> {
+    let dir = state.modules_dir.join(safe(&id)?);
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(safe(&name)?), data).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn module_remove(state: State<AppState>, id: String) -> Result<(), String> {
+    let dir = state.modules_dir.join(safe(&id)?);
+    if dir.exists() {
+        std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Which book files of a module are already on disk.
+#[tauri::command]
+fn module_files(state: State<AppState>, id: String) -> Result<Vec<String>, String> {
+    let dir = state.modules_dir.join(safe(&id)?);
+    let Ok(rd) = std::fs::read_dir(dir) else { return Ok(vec![]) };
+    Ok(rd.filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned())).collect())
 }
 
 /// The one engine entry point, identical to the web build's `Engine.rpc`.
@@ -50,11 +82,15 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let data = data_dir(app);
-            let user_file = app.path().app_data_dir()?.join("userdata.json");
-            app.manage(AppState { lib: Mutex::new(Library::with_data_dir(data)), user_file });
+            let app_dir = app.path().app_data_dir()?;
+            let user_file = app_dir.join("userdata.json");
+            let modules_dir = app_dir.join("modules");
+            let mut lib = Library::with_data_dir(data);
+            lib.set_modules_dir(&modules_dir);
+            app.manage(AppState { lib: Mutex::new(lib), user_file, modules_dir });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, user_load, user_save])
+        .invoke_handler(tauri::generate_handler![rpc, user_load, user_save, module_save, module_remove, module_files])
         .run(tauri::generate_context!())
         .expect("error while running Rust-Sword");
 }
