@@ -1172,6 +1172,7 @@ function importUser() {
 // ======================================================================== boot
 async function boot() {
   $("#status-platform").textContent = platform === "desktop" ? "Desktop" : "Web · WebAssembly";
+  if (platform === "desktop") $("#get-app")?.remove();
   const saved = await loadUser();
   U = { ...U, ...saved, settings: { ...DEFAULT_SETTINGS, ...(saved.settings || {}) }, plan: { done: {}, ...(saved.plan || {}) } };
   applySettings();

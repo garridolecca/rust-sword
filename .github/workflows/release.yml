@@ -34,3 +34,16 @@ jobs:
           releaseBody: "Desktop installers for Windows (.msi / .exe) and macOS (.dmg, universal). The macOS build is unsigned: right-click the app and choose Open the first time."
           releaseDraft: false
           args: ${{ matrix.args }}
+      # stable names, so https://github.com/<repo>/releases/latest/download/<name> always works
+      - name: Upload stable-named copies
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ matrix.platform }}" = "windows-latest" ]; then
+            f=$(ls target/release/bundle/nsis/*-setup.exe | head -1); cp "$f" Rust-Sword-Windows-Setup.exe
+            gh release upload "${{ github.ref_name }}" Rust-Sword-Windows-Setup.exe --clobber
+          else
+            f=$(ls target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -1); cp "$f" Rust-Sword-Mac.dmg
+            gh release upload "${{ github.ref_name }}" Rust-Sword-Mac.dmg --clobber
+          fi

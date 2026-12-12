@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Download Rust-Sword</title>
+  <meta name="description" content="Download the free Rust-Sword Bible study app for Windows or Mac." />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <style>
+    :root {
+      --bg: #eef0f4; --panel: #fff; --border: #dfe3ea; --text: #1d2330; --text-2: #4d5668; --text-3: #808a9c;
+      --accent: #2b5fd9; --accent-soft: #e6edfc; --accent-text: #1e48ad;
+      font: 16px/1.55 "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, Inter, Arial, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) { --bg: #0f1218; --panel: #1b2029; --border: #2a313d; --text: #e5e9f0; --text-2: #aeb6c4; --text-3: #7d8696; --accent: #6b9bff; --accent-soft: #22304d; --accent-text: #9dbcff; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    main { max-width: 760px; margin: 0 auto; padding: 48px 16px 64px; }
+    .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+    .brand img { width: 44px; height: 44px; }
+    .brand b { font-size: 22px; letter-spacing: -.01em; }
+    h1 { font: 650 34px/1.15 Georgia, "Iowan Old Style", serif; margin: 0 0 10px; letter-spacing: -.01em; }
+    .lede { color: var(--text-2); font-size: 18px; margin: 0 0 28px; }
+    .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 16px; }
+    .big { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; padding: 16px 20px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 19px; font-weight: 650; text-decoration: none; }
+    .big:hover { filter: brightness(1.08); }
+    .big svg { width: 22px; height: 22px; }
+    .meta { text-align: center; color: var(--text-3); font-size: 13px; margin-top: 10px; }
+    ol { margin: 18px 0 0; padding-left: 22px; }
+    ol li { margin: 8px 0; color: var(--text-2); }
+    ol li b { color: var(--text); }
+    .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+    .tabs button { flex: 1; padding: 10px; border-radius: 10px; border: 1px solid var(--border); background: transparent; color: var(--text-2); font: inherit; font-weight: 600; cursor: pointer; }
+    .tabs button.on { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; }
+    details { margin-top: 14px; color: var(--text-2); font-size: 14px; }
+    summary { cursor: pointer; color: var(--accent-text); }
+    code { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; font-size: 13px; }
+    .alt { display: flex; gap: 10px; flex-wrap: wrap; }
+    .alt a { flex: 1; min-width: 200px; text-align: center; padding: 12px; border-radius: 10px; border: 1px solid var(--border); color: var(--text); text-decoration: none; font-weight: 600; }
+    .alt a:hover { background: var(--accent-soft); }
+    .alt small { display: block; color: var(--text-3); font-weight: 400; }
+    footer { color: var(--text-3); font-size: 13px; text-align: center; margin-top: 28px; }
+    footer a { color: var(--accent-text); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="brand"><img src="favicon.svg" alt="" /><b>Rust-Sword</b></div>
+  <h1>Free Bible study for your computer</h1>
+  <p class="lede">KJV with Strong's, Matthew Henry, Calvin, Ryle and 77 more Puritan and Reformed commentaries, a dictionary, cross references, notes and highlights. Free and open source.</p>
+
+  <div class="card">
+    <div class="tabs" role="tablist">
+      <button id="t-win" data-os="win">Windows</button>
+      <button id="t-mac" data-os="mac">Mac</button>
+    </div>
+
+    <section id="win" hidden>
+      <a class="big" href="https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Windows-Setup.exe">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
+        Download for Windows
+      </a>
+      <div class="meta">Windows 10 and 11 · 64-bit · about 17 MB</div>
+      <ol>
+        <li><b>Open</b> the downloaded file <code>Rust-Sword-Windows-Setup.exe</code>.</li>
+        <li>If Windows says <i>"Windows protected your PC"</i>, click <b>More info</b>, then <b>Run anyway</b>. (The app is not yet signed with a paid certificate.)</li>
+        <li>Click <b>Install</b>. Rust-Sword appears in your Start menu. No admin rights needed.</li>
+      </ol>
+      <details><summary>Windows blocks it completely?</summary>
+        <p>Some PCs have <b>Smart App Control</b> turned on, which blocks all unsigned apps. Use the <a href="./">web version</a> instead: it has the same features and saves your notes in the browser.</p>
+      </details>
+    </section>
+
+    <section id="mac" hidden>
+      <a class="big" href="https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Mac.dmg">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
+        Download for Mac
+      </a>
+      <div class="meta">Apple Silicon and Intel · macOS 10.15 or later · about 27 MB</div>
+      <ol>
+        <li><b>Open</b> <code>Rust-Sword-Mac.dmg</code> and drag <b>Rust-Sword</b> into <b>Applications</b>.</li>
+        <li>Open Rust-Sword from Applications. If macOS says it <i>"cannot be opened"</i>, click <b>Done</b>.</li>
+        <li>Go to <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b> next to Rust-Sword. You only do this once.</li>
+      </ol>
+      <details><summary>macOS says the app "is damaged"?</summary>
+        <p>That is macOS quarantining an app that isn't from the App Store. Open <b>Terminal</b>, paste this line and press Return, then open the app again:</p>
+        <p><code>xattr -cr /Applications/Rust-Sword.app</code></p>
+      </details>
+    </section>
+  </div>
+
+  <div class="card">
+    <div class="alt">
+      <a href="./">Use it in the browser<small>Nothing to install</small></a>
+      <a id="other" href="https://github.com/garridolecca/rust-sword/releases/latest">All downloads<small>.msi installer, older versions</small></a>
+    </div>
+  </div>
+
+  <footer>Open source (MIT) · <a href="https://github.com/garridolecca/rust-sword">Source code</a> · <a href="https://github.com/garridolecca/rust-sword-modules">Commentary modules</a></footer>
+</main>
+<script>
+  const ua = navigator.userAgent;
+  const isMac = /Macintosh|Mac OS X/.test(ua) && !/iPhone|iPad/.test(ua);
+  function show(os) {
+    document.getElementById("win").hidden = os !== "win";
+    document.getElementById("mac").hidden = os !== "mac";
+    document.getElementById("t-win").classList.toggle("on", os === "win");
+    document.getElementById("t-mac").classList.toggle("on", os === "mac");
+  }
+  document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => show(b.dataset.os)));
+  show(location.hash === "#mac" ? "mac" : location.hash === "#windows" ? "win" : isMac ? "mac" : "win");
+</script>
+</body>
+</html>

@@ -2,8 +2,15 @@
 
 **A free, open-source Bible study app written in Rust**, with a clean, modern study layout. One Rust engine runs everywhere: as a **native desktop app** for Windows and macOS (Tauri 2) and as a **web app** in any browser (WebAssembly).
 
-- **Use it in the browser:** https://garridolecca.github.io/rust-sword/
-- **Download for Windows / macOS:** [Releases](https://github.com/garridolecca/rust-sword/releases/latest)
+## Install
+
+| | |
+|---|---|
+| **Windows** | [**Download Rust-Sword-Windows-Setup.exe**](https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Windows-Setup.exe), open it, click *Install*. If Windows says "Windows protected your PC", click **More info → Run anyway**. |
+| **Mac** | [**Download Rust-Sword-Mac.dmg**](https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Mac.dmg), drag Rust-Sword to Applications. The first time, open it, then go to **System Settings → Privacy & Security → Open Anyway**. |
+| **Browser** | Nothing to install: **https://garridolecca.github.io/rust-sword/** |
+
+Step-by-step page with screenshots-free instructions: **https://garridolecca.github.io/rust-sword/download.html**
 
 ## What you can do
 
