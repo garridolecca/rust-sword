@@ -1,4 +1,5 @@
 import { rpc, platform, loadUser, saveUser, setLoadingHandler, setModuleInfo, fetchModuleFile, dropModuleCache, invokeDesktop } from "./api.js";
+import * as Sync from "./sync.js";
 
 // ======================================================================== state
 const $ = (s, el = document) => el.querySelector(s);
@@ -40,8 +41,117 @@ const S = {
 let U = { highlights: {}, notes: {}, bookmarks: [], modules: [], plan: { done: {} }, settings: { ...DEFAULT_SETTINGS } };
 const persist = () => {
   U.last = { book: S.book, chapter: S.chapter, verse: S.verse, bibles: S.bibles, tab: S.tab };
+  Sync.track(U); // stamps changed notes/highlights/settings for Drive sync
   saveUser(U);
+  syncSoon(4000);
 };
+
+// ======================================================================== Google Drive sync
+const SYNC = { account: null, state: "off", last: 0, error: "", timer: null, running: null };
+
+function syncSoon(ms) {
+  if (!SYNC.account) return;
+  clearTimeout(SYNC.timer);
+  SYNC.timer = setTimeout(runSync, ms);
+}
+
+function setSyncState(state, error = "") {
+  SYNC.state = state; SYNC.error = error;
+  const b = $("#sync-btn");
+  if (!b) return;
+  b.hidden = !SYNC.account;
+  b.dataset.state = state;
+  b.title = { syncing: "Syncing with Google Drive…", ok: `Synced with Google Drive${SYNC.last ? " at " + new Date(SYNC.last).toLocaleTimeString() : ""}`,
+    error: `Sync problem: ${error}. Click to retry.`, offline: "Offline: changes will sync when you're back online" }[state] || "Google Drive sync";
+  if (S.drawer === "settings") renderSyncSection();
+}
+
+async function runSync() {
+  if (!SYNC.account) return;
+  if (SYNC.running) return SYNC.running;
+  if (!navigator.onLine) return setSyncState("offline");
+  setSyncState("syncing");
+  SYNC.running = (async () => {
+    try {
+      const { changedLocal } = await Sync.syncNow(U);
+      saveUser(U);
+      SYNC.last = Date.now();
+      setSyncState("ok");
+      if (changedLocal) await applyRemoteChanges();
+    } catch (e) {
+      console.warn("sync", e);
+      setSyncState(navigator.onLine ? "error" : "offline", e.message);
+    } finally {
+      SYNC.running = null;
+    }
+  })();
+  return SYNC.running;
+}
+
+/** Another device changed something: refresh what is on screen. */
+async function applyRemoteChanges() {
+  applySettings();
+  await registerModules();
+  await renderChapter();
+  selectVerse(S.verse);
+  if (S.drawer && S.drawer !== "search") openDrawer(S.drawer), openDrawer(S.drawer);
+  toast("Updated from your other devices.");
+}
+
+async function initSync() {
+  if (!Sync.syncSupported()) return;
+  SYNC.account = await Sync.account();
+  setSyncState(SYNC.account ? "ok" : "off");
+  if (!SYNC.account) return;
+  runSync();
+  addEventListener("focus", () => syncSoon(800));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncSoon(800); });
+  addEventListener("online", () => syncSoon(500));
+  setInterval(() => syncSoon(0), 5 * 60 * 1000);
+}
+
+function renderSyncSection() {
+  const el = $("#sync-section");
+  if (!el) return;
+  if (!Sync.syncSupported()) {
+    el.innerHTML = `<label>Google Drive sync<small>Available in the desktop and Android apps. In the browser, use Export / Import.</small></label>`;
+    return;
+  }
+  if (!Sync.syncConfigured()) {
+    el.innerHTML = `<label>Google Drive sync<small>Not configured in this build yet.</small></label>`;
+    return;
+  }
+  if (!SYNC.account) {
+    el.innerHTML = `<label>Google Drive sync<small>Keep notes, highlights, bookmarks, reading plan, settings and installed modules safe and the same on all your devices. Uses a private app folder in your Drive.</small></label>
+      <button class="btn" data-sync="connect">${SYNC.state === "connecting" ? "Waiting for Google…" : "Connect Google Drive"}</button>`;
+    return;
+  }
+  const when = SYNC.last ? new Date(SYNC.last).toLocaleString() : "not yet";
+  el.innerHTML = `<label>Google Drive sync<small>Connected${SYNC.account.email ? " as " + esc(SYNC.account.email) : ""} · last synced ${esc(when)}${SYNC.state === "error" ? " · <b>" + esc(SYNC.error) + "</b>" : ""}</small></label>
+    <span style="display:flex;gap:6px"><button class="btn ghost" data-sync="now">${SYNC.state === "syncing" ? "Syncing…" : "Sync now"}</button><button class="btn ghost" data-sync="disconnect">Disconnect</button></span>`;
+}
+
+async function syncAction(what) {
+  if (what === "now") return runSync();
+  if (what === "disconnect") {
+    await Sync.disconnect();
+    SYNC.account = null; setSyncState("off");
+    return toast("Disconnected from Google Drive. Your data stays on this device.");
+  }
+  if (what === "connect") {
+    try {
+      setSyncState("connecting"); renderSyncSection();
+      toast("Sign in with Google in your browser, then come back here.");
+      const a = await Sync.connect(openExternal);
+      SYNC.account = { email: a.email };
+      toast(`Connected${a.email ? " as " + a.email : ""}. Syncing…`);
+      await initSync();
+    } catch (e) {
+      setSyncState("off");
+      toast(`Could not connect: ${e.message}`);
+    }
+  }
+}
 
 const bookName = (b) => S.info?.books[b - 1]?.name ?? "";
 const refLabel = (id) => `${bookName(bookOf(id))} ${chapOf(id)}:${verseOf(id)}`;
@@ -818,6 +928,7 @@ function renderPlan(body) {
 }
 
 function renderSettings(body) {
+  setTimeout(renderSyncSection, 0);
   const st = U.settings;
   const opt = (k, pairs) => `<select data-setting="${k}">${pairs.map(([v, l]) => `<option value="${v}" ${String(st[k]) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
   body.innerHTML = `
@@ -830,6 +941,7 @@ function renderSettings(body) {
     <div class="setting"><label>Layout<small>For a single Bible</small></label>${opt("layout", [["paragraph", "Paragraphs"], ["verse", "Verse per line"]])}</div>
     <div class="setting"><label>Words of Christ in red</label>${opt("redLetter", [["true", "On"], ["false", "Off"]])}</div>
     <div class="setting"><label>Strong's numbers<small>KJV only</small></label>${opt("strongs", [["off", "Hidden"], ["hover", "On hover"], ["inline", "Always shown"]])}</div>
+    <div class="setting" id="sync-section"></div>
     <div class="setting"><label>Your data<small>Notes, highlights, bookmarks</small></label><span style="display:flex;gap:6px"><button class="btn ghost" id="export-user">Export</button><button class="btn ghost" id="import-user">Import</button></span></div>
     <p class="muted" style="font-size:12px">${platform === "desktop" ? "Saved in your app-data folder." : platform === "android" ? "Saved on this phone. Export it to keep a backup or move it to another device." : "Saved in this browser (local storage). Export it to keep a backup or move it to the desktop app."}</p>`;
 }
@@ -1107,6 +1219,9 @@ function bindEvents() {
     $("#tooltip").hidden = true; $("#tooltip").dataset.for = "";
     if (!e.target.closest("#book-picker, #ref-btn")) $("#book-picker").hidden = true;
     if (!e.target.closest("#verse-menu")) $("#verse-menu").hidden = true;
+    const sy = e.target.closest("[data-sync]");
+    if (sy) { e.preventDefault(); return syncAction(sy.dataset.sync); }
+    if (e.target.closest("#sync-btn")) return SYNC.state === "error" || SYNC.state === "offline" ? runSync() : openDrawer("settings");
     const ext = e.target.closest("[data-external]");
     if (ext) { e.preventDefault(); return openExternal(ext.dataset.external); }
     const oh = e.target.closest(".outline-head");
@@ -1356,6 +1471,7 @@ async function boot() {
     $(".brand").title = `Rust-Sword ${ver}`;
     $(".brand").insertAdjacentHTML("beforeend", `<small class="brand-ver">${ver}</small>`);
     setTimeout(checkForUpdate, 4000);
+    initSync();
   } catch (e) {
     $("#bible-text").innerHTML = `<p class="muted">Could not start the Bible engine: ${esc(e.message)}</p>`;
     return;

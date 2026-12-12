@@ -10,6 +10,85 @@ struct AppState {
     lib: Mutex<Library>,
     user_file: PathBuf,
     modules_dir: PathBuf,
+    /// Google sign-in token (refresh token), kept apart from user data
+    auth_file: PathBuf,
+    /// one-shot loopback listener for the Google sign-in redirect
+    oauth: Mutex<Option<std::net::TcpListener>>,
+}
+
+// ------------------------------------------------------------ Google sign-in
+// Installed-app OAuth (RFC 8252): the app listens once on 127.0.0.1:<random
+// port>, the system browser signs in and redirects there with ?code=…, the
+// web view exchanges the code (PKCE) for tokens. Same code on desktop and Android.
+
+#[tauri::command]
+fn oauth_listen(state: State<AppState>) -> Result<u16, String> {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+    let port = l.local_addr().map_err(|e| e.to_string())?.port();
+    *state.oauth.lock().unwrap() = Some(l);
+    Ok(port)
+}
+
+/// Wait (max 5 min) for the browser to come back; returns the query string.
+#[tauri::command]
+async fn oauth_wait(state: State<'_, AppState>) -> Result<String, String> {
+    let l = state.oauth.lock().unwrap().take().ok_or("sign-in was not started")?;
+    tauri::async_runtime::spawn_blocking(move || wait_for_redirect(l))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn wait_for_redirect(l: std::net::TcpListener) -> Result<String, String> {
+    use std::io::{Read, Write};
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(300);
+    l.set_nonblocking(true).map_err(|e| e.to_string())?;
+    while std::time::Instant::now() < deadline {
+        match l.accept() {
+            Ok((mut sock, _)) => {
+                let _ = sock.set_nonblocking(false);
+                let _ = sock.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+                let mut buf = [0u8; 8192];
+                let n = sock.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]);
+                let path = req.split_whitespace().nth(1).unwrap_or("/");
+                let Some(query) = path.split_once('?').map(|(_, q)| q.to_string()) else {
+                    let _ = sock.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n");
+                    continue; // favicon and friends
+                };
+                let ok = query.contains("code=");
+                let body = format!(
+                    "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>                     <title>Rust-Sword</title><body style='font:18px system-ui;text-align:center;padding:60px 20px'>                     <h2>{}</h2><p>{}</p></body>",
+                    if ok { "Signed in to Google Drive" } else { "Sign-in cancelled" },
+                    if ok { "You can close this tab and return to Rust-Sword." } else { "Return to Rust-Sword and try again." }
+                );
+                let _ = sock.write_all(
+                    format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", body.len(), body)
+                        .as_bytes(),
+                );
+                return Ok(query);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(std::time::Duration::from_millis(150)),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("sign-in timed out".into())
+}
+
+#[tauri::command]
+fn auth_load(state: State<AppState>) -> String {
+    std::fs::read_to_string(&state.auth_file).unwrap_or_default()
+}
+
+#[tauri::command]
+fn auth_save(state: State<AppState>, data: String) -> Result<(), String> {
+    if data.is_empty() {
+        let _ = std::fs::remove_file(&state.auth_file);
+        return Ok(());
+    }
+    if let Some(dir) = state.auth_file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&state.auth_file, data).map_err(|e| e.to_string())
 }
 
 fn safe(part: &str) -> Result<&str, String> {
@@ -79,6 +158,7 @@ fn data_dir(app: &tauri::App) -> Option<PathBuf> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_http::init())
         .setup(|app| {
             let data = data_dir(app);
             let app_dir = app.path().app_data_dir()?;
@@ -89,10 +169,11 @@ pub fn run() {
                 None => Library::new(),
             };
             lib.set_modules_dir(&modules_dir);
-            app.manage(AppState { lib: Mutex::new(lib), user_file, modules_dir });
+            let auth_file = app_dir.join("sync-auth.json");
+            app.manage(AppState { lib: Mutex::new(lib), user_file, modules_dir, auth_file, oauth: Mutex::new(None) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![rpc, user_load, user_save, module_save, module_remove, module_files])
+        .invoke_handler(tauri::generate_handler![rpc, user_load, user_save, module_save, module_remove, module_files, oauth_listen, oauth_wait, auth_load, auth_save])
         .run(tauri::generate_context!())
         .expect("error while running Rust-Sword");
 }

@@ -403,3 +403,12 @@ textarea.note:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--a
 .mod-actions { display: flex; align-items: center; gap: 6px; }
 .installed-badge { font-size: 12px; font-weight: 600; color: #15803d; background: color-mix(in srgb, #22c55e 14%, transparent); border-radius: 12px; padding: 3px 9px; white-space: nowrap; }
 :root[data-theme="dark"] .installed-badge { color: #4ade80; }
+
+.sync-btn { position: relative; }
+.sync-btn::after { content: ""; position: absolute; right: 6px; bottom: 6px; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); border: 1.5px solid var(--chrome); }
+.sync-btn[data-state="ok"]::after { background: #22c55e; }
+.sync-btn[data-state="syncing"]::after { background: var(--accent); animation: pulse 1s ease-in-out infinite; }
+.sync-btn[data-state="error"]::after { background: #ef4444; }
+.sync-btn[data-state="offline"]::after { background: #f59e0b; }
+@keyframes pulse { 50% { opacity: .3; } }
+#sync-section { flex-wrap: wrap; }
