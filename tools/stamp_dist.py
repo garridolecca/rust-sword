@@ -18,4 +18,14 @@ for js in dist.glob("*.js"):
     t = re.sub(r'from "\./([\w/-]+\.js)"', lambda m: f'from "./{m.group(1)}?v={stamp}"', t)
     t = re.sub(r'import\("\./([\w/-]+\.js)"\)', lambda m: f'import("./{m.group(1)}?v={stamp}")', t)
     js.write_text(t, encoding="utf-8")
+# the WebAssembly engine is loaded relative to its glue file, and data files by api.js
+glue = dist / "pkg" / "rsword_wasm.js"
+if glue.exists():
+    g = glue.read_text(encoding="utf-8")
+    g = g.replace("'rsword_wasm_bg.wasm'", f"'rsword_wasm_bg.wasm?v={stamp}'")
+    glue.write_text(g, encoding="utf-8")
+api = dist / "api.js"
+a = api.read_text(encoding="utf-8")
+a = a.replace("fetch(`data/${name}`)", "fetch(`data/${name}?v=" + stamp + "`)")
+api.write_text(a, encoding="utf-8")
 print(f"stamped dist with v={stamp}")
