@@ -23,6 +23,22 @@
 
 Click any verse and the commentary follows it. Filter by **Chapter** (whole chapter, with the comment on your verse highlighted) or by **Verse** (only what comments on that verse), like e-Sword. **All** shows every commentary on the selected verse, one after another.
 
+### Add more commentaries (modules)
+**Library → Get commentaries** opens a catalogue of **77 public-domain modules**, pre-indexed by verse
+([rust-sword-modules](https://github.com/garridolecca/rust-sword-modules)):
+- **Verse-by-verse commentaries:** Gill, Owen on Hebrews (6 vols), Manton on James, Spurgeon's *Treasury of David*,
+  Jamieson-Fausset-Brown, Barnes, Gouge on Hebrews, Luther on Galatians, Hodge, Expositor's Greek Testament, Ryle,
+  Augustine, Gregory the Great on Job and more.
+- **Puritans & Reformers by passage:** Owen, Goodwin, Manton, Watson, Baxter, Bunyan, Brooks, Boston, Edwards,
+  Howe, Gurnall, Luther, Calvin, plus Spurgeon's sermons. Every verse they expound or cite is indexed, and sermons
+  preached on the verse come first.
+
+Installed modules become **tabs** in the Commentary panel, as in e-Sword. Click a verse and move across the
+tabs: each one shows only that author's comment on the verse. A dot marks the tabs that have one. Drag tabs
+to reorder them, `,` / `.` switch tabs, `1`–`9` jump to a tab. **Verse | Chapter | Book** widens the view: the
+Book filter shows an outline of every section in the book, loaded as you open it. The desktop app keeps an
+offline copy of installed modules. The web app downloads one Bible book at a time and caches it.
+
 ### Study tools
 - **Strong's lexicon:** hover any KJV word for the Hebrew or Greek lemma and gloss. Click it for the full entry, a chart of how the KJV translates the word, and *find all occurrences*.
 - **Easton's Bible Dictionary** (1897): topics in the current chapter are suggested automatically. Type-ahead lookup.
