@@ -35,9 +35,18 @@
       "../data/": "data/"
     },
     "category": "Education",
-    "shortDescription": "Bible study with Strong's, commentary, dictionary and cross references",
-    "copyright": "Code MIT. Texts public domain; Strong's CC-BY-SA Open Scriptures; cross references CC-BY OpenBible.info",
-    "createUpdaterArtifacts": true
+    "shortDescription": "Rust-Sword Bible study",
+    "copyright": "© 2026 Rust-Sword contributors · MIT License · Bible texts and commentaries in the public domain",
+    "createUpdaterArtifacts": true,
+    "publisher": "Rust-Sword (open source)",
+    "homepage": "https://garridolecca.github.io/rust-sword/",
+    "longDescription": "Free, open-source Bible study app: Bibles with Strong's numbers, Puritan and Reformed commentaries, hymns, notes and sync.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "displayLanguageSelector": false
+      }
+    }
   },
   "plugins": {
     "updater": {

@@ -62,3 +62,14 @@ jobs:
             f=$(ls target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -1); cp "$f" Rust-Sword-Mac.dmg
             gh release upload "${{ github.ref_name }}" Rust-Sword-Mac.dmg --clobber
           fi
+      # checksums so anyone can verify a download is genuine
+      - name: Publish SHA-256 checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p sums && cd sums
+          gh release download "${{ github.ref_name }}" -p "Rust-Sword*" -R "${{ github.repository }}" --clobber || true
+          name="SHA256SUMS-${{ matrix.platform }}.txt"
+          sha256sum Rust-Sword* > "$name" 2>/dev/null || shasum -a 256 Rust-Sword* > "$name"
+          gh release upload "${{ github.ref_name }}" "$name" --clobber -R "${{ github.repository }}"
