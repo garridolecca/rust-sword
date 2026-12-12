@@ -3,9 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 wasm-pack build crates/rsword-wasm --release --target web --out-dir ../../ui/pkg --no-typescript
-rm -rf dist && mkdir -p dist
+mkdir -p dist   # CI starts from a clean checkout; locally files are overwritten in place
 cp -r ui/* dist/
-rm -f dist/pkg/.gitignore dist/pkg/package.json
-cp -r data dist/data
+mkdir -p dist/data && cp -r data/. dist/data/
 touch dist/.nojekyll
 echo "dist/ ready: $(du -sh dist | cut -f1)"

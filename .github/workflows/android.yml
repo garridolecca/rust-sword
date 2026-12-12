@@ -1,0 +1,64 @@
+name: Android app (APK)
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android,i686-linux-android,wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - name: Install tools
+        run: |
+          cargo install tauri-cli --version "^2" --locked
+          curl -sSf https://rustwasm.github.io/wasm-pack/installer/init.sh | sh
+      - name: Web assets (UI + data + WebAssembly engine)
+        run: ./tools/build_web.sh
+      - name: Generate the Android project
+        env:
+          NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: |
+          cargo tauri android init --ci
+          cargo tauri icon src-tauri/icons/source.svg
+      - name: Build APK
+        env:
+          NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: cargo tauri android build --apk --ci
+      - name: Sign APK
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          IN=$(find src-tauri/gen/android/app/build/outputs/apk -name '*release-unsigned.apk' | head -1)
+          "$BT/zipalign" -f -p 4 "$IN" aligned.apk
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > release.jks
+            "$BT/apksigner" sign --ks release.jks --ks-key-alias "$KS_ALIAS" --ks-pass env:KS_PASS --key-pass env:KS_PASS --out Rust-Sword-Android.apk aligned.apk
+            rm release.jks
+            echo "SIGNED=release" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No release signing key configured (run tools/android/create_signing_key.ps1). Signing with a throwaway test key."
+            keytool -genkeypair -keystore test.jks -alias test -keyalg RSA -keysize 2048 -validity 365 -storepass testpass -keypass testpass -dname "CN=Rust-Sword test" >/dev/null
+            "$BT/apksigner" sign --ks test.jks --ks-key-alias test --ks-pass pass:testpass --out Rust-Sword-Android.apk aligned.apk
+            echo "SIGNED=test" >> "$GITHUB_ENV"
+          fi
+          "$BT/apksigner" verify Rust-Sword-Android.apk && ls -la Rust-Sword-Android.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Rust-Sword-Android, path: Rust-Sword-Android.apk }
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/') && env.SIGNED == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view "${{ github.ref_name }}" >/dev/null 2>&1 || gh release create "${{ github.ref_name }}" --title "Rust-Sword ${{ github.ref_name }}" --notes "See README"
+          gh release upload "${{ github.ref_name }}" Rust-Sword-Android.apk --clobber

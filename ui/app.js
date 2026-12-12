@@ -477,7 +477,7 @@ function renderNoteEditor() {
 async function openDrawer(name) {
   if (S.drawer === name) name = null;
   S.drawer = name;
-  $$("#rail button").forEach((b) => b.classList.toggle("active", b.dataset.drawer === name));
+  $$("#rail button").forEach((b) => b.classList.toggle("active", name ? b.dataset.drawer === name : b.dataset.mview === ($("#app").classList.contains("m-study") ? "study" : "bible")));
   $("#drawer").hidden = !name;
   if (!name) return;
   const titles = { search: "Search", library: "Library", bookmarks: "Bookmarks", notes: "Notes & highlights", plan: "Reading plan", about: "About Rust-Sword", settings: "Settings" };
@@ -724,7 +724,7 @@ function renderSettings(body) {
     <div class="setting"><label>Words of Christ in red</label>${opt("redLetter", [["true", "On"], ["false", "Off"]])}</div>
     <div class="setting"><label>Strong's numbers<small>KJV only</small></label>${opt("strongs", [["off", "Hidden"], ["hover", "On hover"], ["inline", "Always shown"]])}</div>
     <div class="setting"><label>Your data<small>Notes, highlights, bookmarks</small></label><span style="display:flex;gap:6px"><button class="btn ghost" id="export-user">Export</button><button class="btn ghost" id="import-user">Import</button></span></div>
-    <p class="muted" style="font-size:12px">${platform === "desktop" ? "Saved in your app-data folder." : "Saved in this browser (local storage). Export it to keep a backup or move it to the desktop app."}</p>`;
+    <p class="muted" style="font-size:12px">${platform === "desktop" ? "Saved in your app-data folder." : platform === "android" ? "Saved on this phone. Export it to keep a backup or move it to another device." : "Saved in this browser (local storage). Export it to keep a backup or move it to the desktop app."}</p>`;
 }
 
 function renderAbout(body) {
@@ -735,7 +735,15 @@ function renderAbout(body) {
     Strong's Hebrew &amp; Greek dictionaries, Open Scriptures JSON, CC-BY-SA.<br>
     Matthew Henry's Concise Commentary and Easton's Bible Dictionary from CCEL, public domain.<br>
     Cross references from OpenBible.info, CC-BY.</p>
-    <p class="muted">Running as: ${platform === "desktop" ? "desktop app" : "web app (WebAssembly)"}</p></div>`;
+    <p class="muted">Running as: ${{ desktop: "desktop app", android: "Android app", web: "web app (WebAssembly)" }[platform]}</p></div>`;
+}
+
+// ======================================================================== phone layout
+const isPhone = () => matchMedia("(max-width: 860px)").matches;
+function setMobileView(v) {
+  $("#app").classList.toggle("m-study", v === "study");
+  $$("[data-mview]").forEach((b) => b.classList.toggle("active", b.dataset.mview === v && !S.drawer));
+  if (v === "study") renderStudy();
 }
 
 // ======================================================================== verse menu
@@ -749,6 +757,7 @@ function openVerseMenu(v, x, y) {
     <button class="mi" data-act="note"><svg><use href="#i-note"/></svg>${U.notes[id]?.text ? "Edit note" : "Add note"}</button>
     <button class="mi" data-act="bookmark"><svg><use href="#i-bookmark"/></svg>${marked ? "Remove bookmark" : "Bookmark"}</button>
     <button class="mi" data-act="copy"><svg><use href="#i-copy"/></svg>Copy verse</button>
+    <button class="mi" data-act="commentary"><svg><use href="#i-panel"/></svg>Commentary on this verse</button>
     <button class="mi" data-act="compare"><svg><use href="#i-library"/></svg>Compare translations</button>
     <button class="mi" data-act="xrefs"><svg><use href="#i-search"/></svg>Cross references</button>`;
   m.hidden = false;
@@ -769,7 +778,8 @@ async function verseAction(act, id) {
       try { await navigator.clipboard.writeText(text); status("Copied " + refLabel(id)); } catch { status("Clipboard unavailable"); }
       break;
     }
-    case "compare": S.tab = "compare"; renderStudy(); break;
+    case "commentary": S.tab = "commentary"; if (isPhone()) setMobileView("study"); else renderStudy(); break;
+    case "compare": S.tab = "compare"; if (isPhone()) setMobileView("study"); else renderStudy(); break;
     case "xrefs": S.tab = "xrefs"; renderStudy(); break;
   }
 }
@@ -874,7 +884,11 @@ function bindEvents() {
     if (U.settings.showStudy) renderStudy();
   };
   $("#drawer-close").onclick = () => openDrawer(S.drawer);
-  $$("#rail button").forEach((b) => (b.onclick = () => openDrawer(b.dataset.drawer)));
+  $$("#rail button[data-drawer]").forEach((b) => (b.onclick = () => openDrawer(b.dataset.drawer)));
+  $$("#rail button[data-mview]").forEach((b) => (b.onclick = () => {
+    if (S.drawer) openDrawer(S.drawer); // close any open drawer
+    setMobileView(b.dataset.mview);
+  }));
   $$("#study-tabs button").forEach((b) => (b.onclick = () => { S.tab = b.dataset.tab; renderStudy(); persist(); }));
   $$("#strongs-toggle button").forEach((b) => (b.onclick = () => { U.settings.strongs = b.dataset.v; applySettings(); persist(); }));
 
@@ -978,6 +992,7 @@ function bindEvents() {
       const id = +(t.dataset.goto || t.dataset.ref);
       if (t.dataset.tabOpen) S.tab = t.dataset.tabOpen;
       $("#tooltip").hidden = true;
+      if (isPhone()) { if (S.drawer) openDrawer(S.drawer); setMobileView("bible"); }
       return go(bookOf(id), chapOf(id), verseOf(id) || 1);
     }
     if (t.dataset.strong) { S.strongNum = t.dataset.strong; S.tab = "lexicon"; return renderStudy(); }
@@ -1171,8 +1186,10 @@ function importUser() {
 
 // ======================================================================== boot
 async function boot() {
-  $("#status-platform").textContent = platform === "desktop" ? "Desktop" : "Web · WebAssembly";
-  if (platform === "desktop") $("#get-app")?.remove();
+  $("#status-platform").textContent = { desktop: "Desktop", android: "Android", web: "Web · WebAssembly" }[platform];
+  if (platform !== "web") $("#get-app")?.remove();
+  setMobileView("bible");
+  if (isPhone()) $("#go-input").placeholder = "Passage (jn 3:16) or search…";
   const saved = await loadUser();
   U = { ...U, ...saved, settings: { ...DEFAULT_SETTINGS, ...(saved.settings || {}) }, plan: { done: {}, ...(saved.plan || {}) } };
   applySettings();

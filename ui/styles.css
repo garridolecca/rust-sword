@@ -352,3 +352,31 @@ textarea.note:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--a
 .get-app { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; font-size: 13px; text-decoration: none; white-space: nowrap; }
 .get-app:hover { filter: brightness(1.08); }
 @media (max-width: 860px) { .get-app { display: none; } }
+
+/* ------------------------------------------------------------ phones (Android, small windows) */
+.m-only { display: none !important; }
+@media (max-width: 860px) {
+  .m-only { display: flex !important; }
+  .d-only, .view-toggle, .chapter-nav { display: none !important; }
+  .topbar { height: 52px; gap: 8px; padding: 0 8px; }
+  .gobox input { height: 38px; font-size: 16px; }   /* 16px stops Android zooming on focus */
+  .workspace { flex-direction: column; }
+  .rail { order: 3; flex: none; justify-content: space-around; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+  .rail button { padding: 6px 0 4px; font-size: 10.5px; border-radius: 8px; }
+  .rail button svg { width: 22px; height: 22px; }
+  #app:not(.m-study) .study-panel, #app:not(.m-study) .splitter { display: none !important; }
+  #app.m-study .bible-panel { display: none !important; }
+  #app .bible-panel, #app .study-panel { flex: 1 1 auto !important; }
+  #app.hide-bible .bible-panel { display: flex; }
+  .panel { border-radius: 0; border: 0; }
+  .panel-bar { height: 44px; padding: 0 6px; }
+  .tabs button { padding: 10px 8px; }
+  .ctabs { margin: -4px -16px 2px; }
+  .ctab { padding: 9px 12px 10px; }
+  .study-head { padding: 10px 12px 4px; }
+  .study-body { padding: 4px 12px 24px; }
+  .drawer { left: 0; right: 0; top: 52px; bottom: 62px; border-radius: 0; border: 0; }
+  .verse-menu .mi { padding: 11px 10px; font-size: 15px; }
+  .verse-menu .hl-row button { width: 30px; height: 30px; }
+  .vn { padding: 2px 4px; }
+}

@@ -1,6 +1,9 @@
 // Platform adapter: the same `rpc(cmd, args)` API on desktop (Tauri) and web (WASM).
-const tauri = window.__TAURI__;
-export const platform = tauri ? "desktop" : "web";
+// On Android the app runs the same WebAssembly engine as the web app, reading
+// the data bundled with its web assets; only the desktop uses the native engine.
+const isAndroid = /Android/i.test(navigator.userAgent);
+const tauri = window.__TAURI__ && !isAndroid ? window.__TAURI__ : null;
+export const platform = window.__TAURI__ ? (isAndroid ? "android" : "desktop") : "web";
 
 let engine = null;
 let enginePromise = null;

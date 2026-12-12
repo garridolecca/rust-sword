@@ -42,13 +42,15 @@
     <div class="workspace">
       <!-- ============ left rail ============ -->
       <nav class="rail" id="rail">
+        <button class="m-only" data-mview="bible" title="Bible"><svg><use href="#i-book"/></svg><span>Bible</span></button>
+        <button class="m-only" data-mview="study" title="Commentary &amp; study"><svg><use href="#i-panel"/></svg><span>Study</span></button>
         <button data-drawer="search" title="Search (Ctrl+Shift+F)"><svg><use href="#i-search"/></svg><span>Search</span></button>
         <button data-drawer="library" title="Library"><svg><use href="#i-library"/></svg><span>Library</span></button>
         <button data-drawer="bookmarks" title="Bookmarks"><svg><use href="#i-bookmark"/></svg><span>Marks</span></button>
         <button data-drawer="notes" title="Notes &amp; highlights"><svg><use href="#i-note"/></svg><span>Notes</span></button>
-        <button data-drawer="plan" title="Reading plan"><svg><use href="#i-calendar"/></svg><span>Plan</span></button>
+        <button class="d-only" data-drawer="plan" title="Reading plan"><svg><use href="#i-calendar"/></svg><span>Plan</span></button>
         <div class="rail-spacer"></div>
-        <button data-drawer="about" title="About"><svg><use href="#i-info"/></svg><span>About</span></button>
+        <button class="d-only" data-drawer="about" title="About"><svg><use href="#i-info"/></svg><span>About</span></button>
       </nav>
 
       <!-- ============ drawer ============ -->
