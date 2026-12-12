@@ -631,7 +631,8 @@ impl Library {
                         Some(f) => match f.chapters.get(&(book * 1000 + ch).to_string()) {
                             None => "book",
                             Some(secs) => {
-                                let exact = secs.iter().any(|x| target >= x.start && target <= x.end && !is_whole(x));
+                                // any section that includes the verse (a whole-chapter comment counts)
+                                let exact = secs.iter().any(|x| target >= x.start && target <= x.end);
                                 if exact { "verse" } else { "chapter" }
                             }
                         },

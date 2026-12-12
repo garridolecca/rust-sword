@@ -500,16 +500,35 @@ async function renderCommentary(stale) {
   let sel = getSel(shelf);
   if (!tabs.some((c) => c.abbr === sel) && sel !== "ALL" && sel !== "AGES") { sel = tabs[0].abbr; setSel(shelf, sel); }
   if (sel === "AGES") return renderAges(stale, tabs, shelf);
+  // which commentaries speak to this verse? (computed before drawing the tabs)
+  head.innerHTML = head.innerHTML || '<p class="muted">Loading…</p>';
+  const cov = await coverageFor(tabs);
+  if (stale()) return;
+  const has = (c) => cov[c.abbr] === "verse";
+  const showAll = !!st.showAllTabs;
+  if (!showAll && sel !== "ALL" && tabs.some(has) && !has(tabs.find((c) => c.abbr === sel) || {})) {
+    sel = tabs.find(has).abbr; // the open tab has nothing here: move to one that does
+    S[SHELF[shelf].sel] = sel;
+  }
+  const visibleTabs = showAll ? tabs : tabs.filter((c) => has(c) || c.abbr === sel);
+  const hiddenTabs = tabs.filter((c) => !visibleTabs.includes(c));
+  const why = (c) => ({ chapter: "chapter only", book: "nothing on this chapter", none: `nothing on ${bookName(S.book)}` }[cov[c.abbr]] || "");
   const all = sel === "ALL";
   const filter = all ? "verse" : st.commFilter;
   const id = vid(S.book, S.chapter, S.verse);
   const ref = filter === "verse" ? refLabel(id) : filter === "book" ? bookName(S.book) : `${bookName(S.book)} ${S.chapter}`;
   head.innerHTML = `<div class="comm-bar">
-      <div class="ctabs" id="ctabs" role="tablist" aria-label="${sh.plural}">${tabs.map((c) =>
-        `<button role="tab" draggable="true" data-comm="${c.abbr}" class="ctab${sel === c.abbr ? " on" : ""}${c.books.includes(S.book) ? "" : " none"}" title="${esc(c.name)}${c.author ? " · " + esc(c.author) : ""}${c.year ? " (" + c.year + ")" : ""}"><i class="cov"></i>${esc(shortComm(c))}</button>`).join("")}
+      <div class="ctabs" id="ctabs" role="tablist" aria-label="${sh.plural}">${visibleTabs.map((c) =>
+        `<button role="tab" draggable="true" data-comm="${c.abbr}" data-cov="${cov[c.abbr] || "none"}" class="ctab${sel === c.abbr ? " on" : ""}${c.books.includes(S.book) ? "" : " none"}" title="${esc(c.name)}${c.author ? " · " + esc(c.author) : ""}${c.year ? " (" + c.year + ")" : ""}"><i class="cov"></i>${esc(shortComm(c))}</button>`).join("")}
+        ${!tabs.some(has) && !showAll ? `<span class="ctab-empty">No commentary on this verse</span>` : ""}
         <button role="tab" data-comm="ALL" class="ctab all${all ? " on" : ""}" title="Every ${sh.label} on the selected verse">All</button>
         ${shelf === "commentary" ? `<button role="tab" data-comm="AGES" class="ctab all" title="How the church has read this verse, era by era">Through the ages</button>` : ""}
+        ${hiddenTabs.length || showAll ? `<button class="ctab more" data-more-tabs title="Commentaries with nothing on this verse"><span>${showAll ? "Fewer tabs" : `More (${hiddenTabs.length})`}</span> ▾</button>` : ""}
         <button class="ctab add" data-open-modules="${shelf}" title="Add ${sh.plural} from the library"><svg><use href="#i-plus"/></svg></button>
+      </div>
+      <div class="more-pop" id="more-pop" hidden>
+        ${hiddenTabs.map((c) => `<button data-comm="${c.abbr}"><b>${esc(shortComm(c))}</b><small>${esc(why(c))}</small></button>`).join("")}
+        <label class="more-all"><input type="checkbox" data-show-all-tabs ${showAll ? "checked" : ""}/> Show all tabs</label>
       </div>
       <div class="comm-row">
         <h3 class="grow">${esc(ref)}</h3>
@@ -519,9 +538,10 @@ async function renderCommentary(stale) {
         <div class="seg mini-seg" title="Commentary text size"><button data-ss="-1">A−</button><button data-ss="1">A+</button></div>
       </div></div>`;
   $("#ctabs .ctab.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  updateCoverage(tabs, stale); // dots on tabs, and prefetch so switching tabs is instant
+  if (!all && !tabs.some((c) => c.abbr === sel)) return;
 
-  const list = all ? tabs.filter((c) => c.books.includes(S.book)) : [tabs.find((c) => c.abbr === sel) || tabs[0]];
+  const list = all ? tabs.filter(has) : [tabs.find((c) => c.abbr === sel) || tabs[0]];
+  if (all && !list.length) { body.innerHTML = `<p class="muted">No installed ${sh.plural} on ${esc(refLabel(id))}.</p>`; return; }
   const results = [];
   for (const c of list) {
     results.push(await rpc("commentary", { abbr: c.abbr, book: S.book, chapter: S.chapter, verse: S.verse, filter }));
@@ -580,6 +600,27 @@ async function toggleOutline(item, open) {
     bodyEl.innerHTML = x ? `${x.html}${sourceLine(x.src, item.dataset.abbr, `${item.dataset.start}-${item.dataset.end}`)}<p><a href="#" data-goto="${item.dataset.start}">Go to ${esc(x.label)} →</a></p>` : '<p class="muted">Not found.</p>';
     bodyEl.dataset.loaded = "1";
   }
+}
+
+const COV = new Map(); // "shelf|book|chapter|verse|modules" -> coverage map
+async function coverageFor(tabs) {
+  const key = `${S.book}|${S.chapter}|${S.verse}|${tabs.map((c) => c.abbr).join(",")}`;
+  if (COV.has(key)) return COV.get(key);
+  const inBook = tabs.filter((c) => c.books.includes(S.book));
+  // web: download this Bible book of every installed module in parallel first
+  if (platform !== "desktop") {
+    const file = `${String(S.book).padStart(2, "0")}.json`;
+    const mods = inBook.filter((c) => (U.modules || []).some((m) => m.abbr === c.abbr));
+    let i = 0;
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (i < mods.length) { const m = mods[i++]; try { await fetchModuleFile(m.abbr, file); } catch {} }
+    }));
+  }
+  let cov = {};
+  try { cov = await rpc("coverage", { abbrs: inBook.map((c) => c.abbr), book: S.book, chapter: S.chapter, verse: S.verse }); } catch (e) { console.warn("coverage", e); }
+  if (COV.size > 200) COV.clear();
+  COV.set(key, cov);
+  return cov;
 }
 
 async function updateCoverage(tabs, stale) {
@@ -873,7 +914,7 @@ async function updateModule(abbr) {
 
 const fmtSize = (b) => (b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB");
 
-async function installModule(meta) {
+async function installModule(meta, { quiet = false } = {}) {
   if (!meta) return;
   // one copy per module: never install twice, and ignore repeat clicks while downloading
   if ((U.modules || []).some((m) => m.abbr === meta.abbr) || S.info.commentaries.some((c) => c.abbr === meta.abbr)) {
@@ -904,7 +945,7 @@ async function installModule(meta) {
     persist();
     await registerModules();
     status(`Installed ${mod.name}`);
-    toast(`Installed ${mod.name}.`, { label: "Open it", run: () => showModuleTab(mod.abbr) });
+    if (!quiet) toast(`Installed ${mod.name}.`, { label: "Open it", run: () => showModuleTab(mod.abbr) });
   } catch (e) {
     status(`Install failed: ${e.message}`);
     toast(`Could not install ${meta.name}: ${e.message}`);
@@ -912,9 +953,30 @@ async function installModule(meta) {
     if (platform === "desktop") await invokeDesktop("module_remove", { id: mod.abbr }).catch(() => {});
   } finally {
     delete CATALOG.busy[meta.abbr];
-    if (S.drawer === "library") renderLibrary($("#drawer-body"));
-    if (S.tab === "commentary" || S.tab === "works") renderStudy();
+    if (!quiet && S.drawer === "library") renderLibrary($("#drawer-body"));
+    if (!quiet && (S.tab === "commentary" || S.tab === "works")) renderStudy();
   }
+}
+
+/** Install every module of a catalogue section (asks once to confirm). */
+async function installAll(kind, btn) {
+  const todo = (CATALOG.list || []).filter((m) => catKind(m) === kind && !(U.modules || []).some((x) => x.abbr === m.abbr));
+  if (!todo.length) return toast("Everything in this section is already installed.");
+  if (btn.dataset.confirm !== "1") {
+    const mb = todo.reduce((a, m) => a + (m.size || 0), 0) / 1e6;
+    btn.dataset.confirm = "1";
+    btn.textContent = platform === "desktop" ? `Confirm: download ${todo.length} (${Math.round(mb)} MB)` : `Confirm: install ${todo.length}`;
+    setTimeout(() => { if (btn.isConnected) { btn.dataset.confirm = ""; renderLibrary($("#drawer-body")); } }, 6000);
+    return;
+  }
+  let n = 0;
+  for (const m of todo) {
+    btn.textContent = `Installing ${++n}/${todo.length}…`;
+    await installModule(m, { quiet: true });
+  }
+  toast(`Installed ${todo.length} modules. Click a verse: only the ones that comment on it appear as tabs.`);
+  renderLibrary($("#drawer-body"));
+  if (S.tab === "commentary" || S.tab === "works") renderStudy();
 }
 
 async function removeModule(abbr, { quiet = false } = {}) {
@@ -957,6 +1019,7 @@ function renderLibrary(body) {
     <div class="cat-tabs" role="tablist">${CAT_SECTIONS.map(([k, label]) =>
       `<button role="tab" data-cat-type="${k}" class="${CATALOG.type === k ? "on" : ""}">${label}${CATALOG.list ? ` <span>${counts[k]}</span>` : ""}</button>`).join("")}</div>
     <p class="muted" style="margin:8px 0;font-size:12.5px">${esc(secHelp)}</p>
+    ${CATALOG.list && inSection.some((m) => !installed.has(m.abbr)) ? `<button class="btn ghost install-all" data-install-all="${CATALOG.type}">Install all ${inSection.filter((m) => !installed.has(m.abbr)).length}</button>` : ""}
     <input class="field" id="cat-q" placeholder="Search ${esc(secTitle.toLowerCase())} (author or title)" value="${esc(CATALOG.q)}" />
     ${eras.length > 1 ? `<div class="form-row"><select id="cat-era"><option value="all">All eras</option>${eras.map((e) => `<option ${CATALOG.era === e ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></div>` : ""}
     <div id="catalog">${CATALOG.error ? `<p class="muted">${esc(CATALOG.error)} <a href="#" data-reload-catalog>Retry</a></p>`
@@ -1601,6 +1664,8 @@ function bindEvents() {
     if (ht && !e.target.closest("a")) { ht.closest(".hymn").classList.toggle("open"); return; }
     const hs = e.target.closest("[data-hymn-speak]");
     if (hs) { if (speaking()) return stopSpeaking(); return speakText(hs.closest(".hymn").querySelector(".hymn-verses").innerText.replace(/^\d+/gm, "").replace(/Read aloud$/, "")); }
+    if (e.target.closest("[data-more-tabs]")) { $("#more-pop").hidden = !$("#more-pop").hidden; return; }
+    if (!e.target.closest("#more-pop") && $("#more-pop")) $("#more-pop").hidden = true;
     const am = e.target.closest("[data-age-more]");
     if (am) { const card = am.closest(".age-card"); card.classList.toggle("open"); am.textContent = t(card.classList.contains("open") ? "Show less" : "Read more"); return; }
     const co = e.target.closest("[data-comm-open]");
@@ -1634,6 +1699,8 @@ function bindEvents() {
     if (cs) { CATALOG.type = cs.dataset.catType; CATALOG.era = "all"; return renderLibrary($("#drawer-body")); }
     const ib = e.target.closest("[data-installed]");
     if (ib) return alreadyInstalled(CATALOG.list.find((m) => m.abbr === ib.dataset.installed));
+    const ia = e.target.closest("[data-install-all]");
+    if (ia) return installAll(ia.dataset.installAll, ia);
     const um = e.target.closest("[data-update-module]");
     if (um) return updateModule(um.dataset.updateModule);
     const im = e.target.closest("[data-install-module],[data-remove-module],[data-reload-catalog]");
@@ -1692,6 +1759,7 @@ function bindEvents() {
 
   document.addEventListener("change", (e) => {
     const t = e.target;
+    if (t.dataset.showAllTabs !== undefined) { U.settings.showAllTabs = t.checked; persist(); return renderStudy(); }
     if (t.dataset.setting) {
       let v = t.value;
       if (t.dataset.setting === "fontSize" || t.dataset.setting === "studyScale") v = +v;

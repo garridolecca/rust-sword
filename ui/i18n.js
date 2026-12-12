@@ -116,12 +116,18 @@ const ES = {
   "Today": "Hoy", "Today: daily reading and Bible plan": "Hoy: lectura diaria y plan bíblico", "Morning": "Mañana", "Evening": "Noche",
   "Previous reading": "Lectura anterior", "Next reading": "Lectura siguiente", "Reading plan": "Plan de lectura",
   "Read aloud is not available on this device.": "La lectura en voz alta no está disponible en este dispositivo.",
-  "Hymns": "Himnos", "Desktop": "Escritorio", "Android": "Android", "Web": "Web", "Web · WebAssembly": "Web · WebAssembly",
+  "Hymns": "Himnos", "Show all tabs": "Mostrar todas las pestañas", "Fewer tabs": "Menos pestañas",
+  "No commentary on this verse": "Ningún comentario sobre este versículo", "chapter only": "solo el capítulo",
+  "nothing on this chapter": "nada sobre este capítulo", "Commentaries with nothing on this verse": "Comentarios sin nada sobre este versículo",
+  "Everything in this section is already installed.": "Todo en esta sección ya está instalado.", "Desktop": "Escritorio", "Android": "Android", "Web": "Web", "Web · WebAssembly": "Web · WebAssembly",
 };
 
 // phrases with variable parts
 const ES_PATTERNS = [
-  [/^Copied (.+)$/, "Copiado: $1"], [/^Hymns · (.+)$/, "Himnos · $1"], [/^No hymn is written on (.+)\.$/, "Ningún himno está escrito sobre $1."],
+  [/^Copied (.+)$/, "Copiado: $1"], [/^More \((\d+)\)$/, "Más ($1)"], [/^Install all (\d+)$/, "Instalar todos ($1)"],
+  [/^Confirm: install (\d+)$/, "Confirmar: instalar $1"], [/^Confirm: download (\d+) \((\d+) MB\)$/, "Confirmar: descargar $1 ($2 MB)"],
+  [/^Installing (\d+)\/(\d+)…$/, "Instalando $1/$2…"], [/^nothing on (.+)$/, "nada sobre $1"],
+  [/^Installed (\d+) modules\. (.*)$/, "$1 módulos instalados. Haz clic en un versículo: solo aparecen como pestañas los que lo comentan."], [/^Hymns · (.+)$/, "Himnos · $1"], [/^No hymn is written on (.+)\.$/, "Ningún himno está escrito sobre $1."],
   [/^Also on (.+)$/, "También sobre $1"], [/^Open in (.+) tab →$/, "Abrir en la pestaña $1 →"], [/^(\d+) passages$/, "$1 pasajes"],
   [/^No installed commentary or work comments on (.+)\. $/, "Ningún comentario u obra instalada comenta $1. "], [/^Could not open the book: (.+)$/, "No se pudo abrir el libro: $1"], [/^Bookmarked (.+)$/, "Marcado: $1"], [/^Switched to (.+)$/, "Cambiado a $1"],
   [/^Text size (\d+)px$/, "Tamaño del texto $1 px"], [/^Bookmark (.+)$/, "Marcar $1"], [/^Note · (.+)$/, "Nota · $1"],

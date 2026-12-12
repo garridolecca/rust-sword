@@ -497,3 +497,14 @@ html.platform-android .drawer { top: calc(52px + max(env(safe-area-inset-top, 0p
 .hymn.open .hymn-verses { display: block; }
 .hymn-verses p { margin: 0 0 .9em; padding-left: 26px; position: relative; }
 .hymn-verses .hv { position: absolute; left: 0; font: 600 11px var(--font-ui); color: var(--accent-text); top: 4px; }
+
+/* ------------------------------------------------------------ verse-relevant tabs */
+.ctab.more { color: var(--text-3); font-weight: 600; }
+.ctab-empty { align-self: center; padding: 0 10px; font-size: 12.5px; color: var(--text-3); font-style: italic; white-space: nowrap; }
+.comm-bar { position: relative; }
+.more-pop { position: absolute; z-index: 20; right: 0; top: 42px; width: min(340px, 92vw); max-height: 60vh; overflow: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; }
+.more-pop button { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 7px 10px; border-radius: 7px; font-size: 13px; }
+.more-pop button:hover { background: var(--panel-2); }
+.more-pop small { color: var(--text-3); white-space: nowrap; }
+.more-all { display: flex; align-items: center; gap: 8px; padding: 8px 10px 4px; border-top: 1px solid var(--border); margin-top: 4px; font-size: 12.5px; color: var(--text-2); }
+.install-all { width: 100%; justify-content: center; margin-bottom: 8px; }
