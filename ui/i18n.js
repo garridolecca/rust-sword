@@ -113,6 +113,9 @@ const ES = {
   "How the church has read this verse, era by era": "Cómo ha leído la iglesia este versículo, época por época",
   "Gathering every commentary and work on this verse…": "Reuniendo todos los comentarios y obras sobre este versículo…",
   "Read more": "Leer más", "Show less": "Mostrar menos", "Add more": "Añadir más",
+  "Today": "Hoy", "Today: daily reading and Bible plan": "Hoy: lectura diaria y plan bíblico", "Morning": "Mañana", "Evening": "Noche",
+  "Previous reading": "Lectura anterior", "Next reading": "Lectura siguiente", "Reading plan": "Plan de lectura",
+  "Read aloud is not available on this device.": "La lectura en voz alta no está disponible en este dispositivo.",
   "Desktop": "Escritorio", "Android": "Android", "Web": "Web", "Web · WebAssembly": "Web · WebAssembly",
 };
 

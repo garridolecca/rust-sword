@@ -74,6 +74,9 @@ struct Manifest {
     dictionaries: Vec<ResourceMeta>,
     lexicon: String,
     xrefs: String,
+    /// daily readings (Spurgeon, Morning and Evening)
+    #[serde(default)]
+    devotional: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -176,6 +179,7 @@ pub struct Library {
     bibles: HashMap<String, Bible>,
     lexicon: Option<HashMap<String, LexEntry>>,
     xrefs: Option<HashMap<String, Vec<Vec<u32>>>>,
+    devotional: Option<HashMap<String, Value>>,
     commentaries: HashMap<(String, u32), CommentaryFile>,
     dictionaries: HashMap<String, Dictionary>,
     /// installed modules (commentaries for now), registered by the front end
@@ -253,6 +257,8 @@ impl Library {
             self.dictionaries.insert(abbr, Dictionary { entries: f.entries, by_term });
         } else if name == m.lexicon {
             self.lexicon = Some(serde_json::from_str(text).map_err(|e| e.to_string())?);
+        } else if m.devotional.as_deref() == Some(name) {
+            self.devotional = Some(serde_json::from_str(text).map_err(|e| e.to_string())?);
         } else if name == m.xrefs {
             self.xrefs = Some(serde_json::from_str(text).map_err(|e| e.to_string())?);
         } else {
@@ -550,6 +556,23 @@ impl Library {
                     })
                     .collect();
                 head(items, approx && filter == "verse")
+            }
+            "devotional" => {
+                // key "MM-DD-am" / "MM-DD-pm"
+                let m = self.manifest()?;
+                let Some(file) = m.devotional.clone() else { return Ok(Err("no devotional installed".into())) };
+                let Some(d) = &self.devotional else { return Err(Need(file)) };
+                match d.get(&s("key")) {
+                    Some(e) => {
+                        let mut e = e.clone();
+                        let rid = e.get("ref").and_then(Value::as_u64).unwrap_or(0) as u32;
+                        if rid > 0 {
+                            e["label"] = json!(label(rid, None));
+                        }
+                        e
+                    }
+                    None => Value::Null,
+                }
             }
             "commentary_section" => {
                 // one section's text, for the Book outline

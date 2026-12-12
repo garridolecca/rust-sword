@@ -267,6 +267,26 @@ def build_easton():
 def write(name, obj):
     (OUT / name).write_text(json.dumps(obj, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
+def build_devotional():
+    """Spurgeon, Morning and Evening (CCEL): {"MM-DD-am|pm": {title, ref, quote, html}}."""
+    src = (RAW / "morneve.xml").read_text(encoding="utf-8")
+    out = {}
+    for m in re.finditer(r'<div2 title="([^"]+)"[^>]*id="d(\d\d)(\d\d)(am|pm)">(.*?)</div2>', src, re.S):
+        title, mm, dd, ampm, body = m.groups()
+        quote = re.search(r'<p class="passage"[^>]*>(.*?)</p>', body, re.S)
+        ref = re.search(r'<scripCom[^>]*parsed="\|(\w+)\|(\d+)\|(\d+)\|', body)
+        rid = vid(OSIS_IDX[ref.group(1)], int(ref.group(2)), max(1, int(ref.group(3)))) if ref and ref.group(1) in OSIS_IDX else 0
+        paras = re.findall(r'<p class="normal"[^>]*>(.*?)</p>', body, re.S)
+        out[f"{mm}-{dd}-{ampm}"] = {
+            "title": title,
+            "ref": rid,
+            "quote": html.unescape(re.sub(r"<[^>]+>", "", quote.group(1))).strip() if quote else "",
+            "html": "".join(f"<p>{thml_to_html(x)}</p>" for x in paras),
+        }
+    write("devotional-morneve.json", out)
+    print(f"  Morning and Evening: {len(out)} readings")
+
+
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     print("Building Rust-Sword data ...")
@@ -277,6 +297,7 @@ if __name__ == "__main__":
     build_xrefs()
     commentaries = build_commentaries()
     build_easton()
+    build_devotional()
     books = [{"id": i + 1, "osis": o, "usfm": u, "name": n} for i, (u, o, n) in enumerate(BOOKS)]
     write("manifest.json", {
         "books": books,
@@ -284,6 +305,7 @@ if __name__ == "__main__":
         "commentaries": commentaries,
         "dictionaries": [{"abbr": "EBD", "name": "Easton's Bible Dictionary (1897)", "file": "dict-easton.json"}],
         "lexicon": "strongs.json",
+        "devotional": "devotional-morneve.json",
         "xrefs": "xrefs.json",
     })
     total = sum(f.stat().st_size for f in OUT.glob("*.json"))

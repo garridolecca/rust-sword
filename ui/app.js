@@ -726,7 +726,7 @@ async function openDrawer(name) {
   $$("#rail button").forEach((b) => b.classList.toggle("active", name ? b.dataset.drawer === name : b.dataset.mview === ($("#app").classList.contains("m-study") ? "study" : "bible")));
   $("#drawer").hidden = !name;
   if (!name) return;
-  const titles = { search: "Search", library: "Library", bookmarks: "Bookmarks", notes: "Notes & highlights", plan: "Reading plan", about: "About Rust-Sword", settings: "Settings" };
+  const titles = { search: "Search", library: "Library", bookmarks: "Bookmarks", notes: "Notes & highlights", plan: "Today", about: "About Rust-Sword", settings: "Settings" };
   $("#drawer-title").textContent = titles[name];
   const body = $("#drawer-body");
   switch (name) {
@@ -994,19 +994,66 @@ function planLabel(list) {
   }
   return groups.map((g) => `${bookName(g.b)} ${g.from}${g.to > g.from ? "–" + g.to : ""}`).join("; ");
 }
+// ---- Today: Spurgeon's Morning and Evening + the reading plan
+const DEVO = { date: null, time: null };
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+async function renderDevotional() {
+  const el = $("#devo");
+  if (!el) return;
+  if (!DEVO.date) { DEVO.date = new Date(); DEVO.time = DEVO.date.getHours() < 15 ? "am" : "pm"; }
+  const d = DEVO.date;
+  const key = `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${DEVO.time}`;
+  let e = null;
+  try { e = await rpc("devotional", { key }); } catch {}
+  const dayLabel = getLang() === "es" ? `${d.getDate()} de ${MESES[d.getMonth()]}` : `${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  el.innerHTML = `<div class="devo-head">
+      <button class="icon-btn sm" data-devo="-1" title="Previous reading"><svg><use href="#i-chev-left"/></svg></button>
+      <div class="devo-when"><b>${esc(dayLabel)}</b>
+        <span class="seg mini-seg"><button data-devo-time="am" class="${DEVO.time === "am" ? "on" : ""}">Morning</button><button data-devo-time="pm" class="${DEVO.time === "pm" ? "on" : ""}">Evening</button></span></div>
+      <button class="icon-btn sm" data-devo="1" title="Next reading"><svg><use href="#i-chev-right"/></svg></button>
+    </div>
+    ${e ? `<blockquote class="devo-quote" data-noi18n>${esc(e.quote)}</blockquote>
+      ${e.ref ? `<a href="#" class="devo-ref" data-goto="${e.ref}">${esc(e.label || refLabel(e.ref))}</a>` : ""}
+      <div class="devo-text" data-noi18n>${e.html}</div>
+      <div class="devo-actions"><button class="btn ghost" data-devo-speak><svg><use href="#i-speaker"/></svg>Read aloud</button></div>
+      <p class="muted" style="font-size:12px">C. H. Spurgeon, <i>Morning and Evening</i> (1865) · public domain</p>` : '<p class="muted">Loading…</p>'}`;
+  el.dataset.title = e ? `${DEVO.time === "am" ? "Morning" : "Evening"}, ${MONTHS[d.getMonth()]} ${d.getDate()}` : "";
+}
+
+function devoStep(n) {
+  if (DEVO.time === "am" && n > 0) DEVO.time = "pm";
+  else if (DEVO.time === "pm" && n < 0) DEVO.time = "am";
+  else { DEVO.date = new Date(DEVO.date.getTime() + n * 864e5); DEVO.time = n > 0 ? "am" : "pm"; }
+  renderDevotional();
+}
+
+function speakText(text, langCode = "en") {
+  if (!window.speechSynthesis) return toast("Read aloud is not available on this device.");
+  stopSpeaking();
+  for (const chunk of text.match(/[^.!?]+[.!?]*\s*/g) || [text]) {
+    const u = new SpeechSynthesisUtterance(chunk);
+    u.lang = langCode === "es" ? "es-ES" : "en-US"; u.rate = 0.95;
+    speechSynthesis.speak(u);
+  }
+}
+
 function renderPlan(body) {
   const days = planDays();
   const done = U.plan.done;
   const count = Object.keys(done).length;
   const start = U.plan.start ? new Date(U.plan.start) : null;
   const today = start ? Math.min(364, Math.max(0, Math.floor((Date.now() - start) / 864e5))) : 0;
-  body.innerHTML = `<p class="muted" style="margin-top:0">Read the whole Bible in 365 days, about 3–4 chapters a day.</p>
+  body.innerHTML = `<section class="devo" id="devo"></section>
+    <div class="res-type">Reading plan</div>
+    <p class="muted" style="margin-top:0">Read the whole Bible in 365 days, about 3–4 chapters a day.</p>
     <div style="display:flex;justify-content:space-between;font-size:12.5px"><span><b>${count}</b> of 365 days</span><span class="muted">${Math.round((count / 365) * 100)}%</span></div>
     <div class="progress"><div style="width:${(count / 365) * 100}%"></div></div>
     ${start ? "" : '<button class="btn" id="plan-start" style="width:100%;justify-content:center;margin-bottom:8px">Start today</button>'}
     ${days.map((list, i) => `<div class="plan-day" ${i === today && start ? 'id="plan-today"' : ""}><input type="checkbox" data-plan-day="${i}" ${done[i] ? "checked" : ""}/>
       <div class="grow"><div style="font-size:11px;color:var(--text-3)">Day ${i + 1}${i === today && start ? " · today" : ""}</div><a data-goto="${vid(list[0][0], list[0][1], 1)}">${esc(planLabel(list))}</a></div></div>`).join("")}`;
-  setTimeout(() => $("#plan-today")?.scrollIntoView({ block: "center" }), 30);
+  renderDevotional();
 }
 
 function renderSettings(body) {
@@ -1225,6 +1272,11 @@ function selectionContext() {
     const section = sec.querySelector("h4, .outline-head b")?.textContent || "";
     const src = sec.querySelector(".comm-srcline")?.textContent || "";
     return { text, cite: () => citeSource(text, { author: d.author, title: d.name, section, src }), label: section };
+  }
+  const devo = a?.closest("#devo");
+  if (devo && devo.contains(f)) {
+    const when = devo.dataset.title || "";
+    return { text, cite: () => citeSource(text, { author: "C. H. Spurgeon", title: "Morning and Evening", section: when }), label: when };
   }
   const page = a?.closest(".reader-page");
   if (page && $("#reader").contains(f) && READER.meta) {
@@ -1509,6 +1561,13 @@ function bindEvents() {
     $("#tooltip").hidden = true; $("#tooltip").dataset.for = "";
     if (!e.target.closest("#book-picker, #ref-btn")) $("#book-picker").hidden = true;
     if (!e.target.closest("#verse-menu")) $("#verse-menu").hidden = true;
+    const dv = e.target.closest("[data-devo],[data-devo-time],[data-devo-speak]");
+    if (dv) {
+      if (dv.dataset.devo) return devoStep(+dv.dataset.devo);
+      if (dv.dataset.devoTime) { DEVO.time = dv.dataset.devoTime; return renderDevotional(); }
+      if (speaking()) return stopSpeaking();
+      return speakText(($(".devo-quote")?.textContent || "") + ". " + ($(".devo-text")?.innerText || ""));
+    }
     const am = e.target.closest("[data-age-more]");
     if (am) { const card = am.closest(".age-card"); card.classList.toggle("open"); am.textContent = t(card.classList.contains("open") ? "Show less" : "Read more"); return; }
     const co = e.target.closest("[data-comm-open]");

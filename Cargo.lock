@@ -3046,7 +3046,7 @@ dependencies = [
 
 [[package]]
 name = "rsword-core"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -3054,7 +3054,7 @@ dependencies = [
 
 [[package]]
 name = "rsword-wasm"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "rsword-core",
  "serde_json",
@@ -3063,7 +3063,7 @@ dependencies = [
 
 [[package]]
 name = "rust-sword"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "rsword-core",
  "serde_json",
