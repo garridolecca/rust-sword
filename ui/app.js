@@ -1,4 +1,4 @@
-import { rpc, platform, loadUser, saveUser, setLoadingHandler, setModuleInfo, fetchModuleFile, dropModuleCache, invokeDesktop } from "./api.js";
+import { rpc, platform, loadUser, saveUser, setLoadingHandler, setModuleInfo, fetchModuleFile, dropModuleCache, invokeDesktop, fetchJsonCached } from "./api.js";
 import * as Sync from "./sync.js";
 import { setLang, t, getLang } from "./i18n.js";
 
@@ -524,7 +524,7 @@ async function renderCommentary(stale) {
     results.push(await rpc("commentary", { abbr: c.abbr, book: S.book, chapter: S.chapter, verse: S.verse, filter }));
     if (stale()) return;
   }
-  const srcLine = (x) => sourceLine(x.src, results[0]?.abbr);
+  const srcLine = (x) => sourceLine(x.src, results[0]?.abbr, `${x.start}-${x.end}`);
   S.lastComm = results[0] || null;
   const sec = (x) => `<div class="comm-sec${x.focus && filter === "chapter" ? " focus" : ""}" data-start="${x.start}"><h4 data-goto="${x.start}">${esc(x.label)}</h4>${x.html}${srcLine(x)}</div>`;
   let html = "";
@@ -574,7 +574,7 @@ async function toggleOutline(item, open) {
   if (show && !bodyEl.dataset.loaded) {
     bodyEl.innerHTML = '<p class="muted">Loading…</p>';
     const x = await rpc("commentary_section", { abbr: item.dataset.abbr, book: S.book, start: +item.dataset.start, end: +item.dataset.end });
-    bodyEl.innerHTML = x ? `${x.html}${sourceLine(x.src, item.dataset.abbr)}<p><a href="#" data-goto="${item.dataset.start}">Go to ${esc(x.label)} →</a></p>` : '<p class="muted">Not found.</p>';
+    bodyEl.innerHTML = x ? `${x.html}${sourceLine(x.src, item.dataset.abbr, `${item.dataset.start}-${item.dataset.end}`)}<p><a href="#" data-goto="${item.dataset.start}">Go to ${esc(x.label)} →</a></p>` : '<p class="muted">Not found.</p>';
     bodyEl.dataset.loaded = "1";
   }
 }
@@ -1028,13 +1028,91 @@ async function checkForUpdate() {
 
 // ======================================================================== sources
 /** "Cited · Works of John Owen: Volume 5, p. 109" + a link to a free copy of the original, when known. */
-function sourceLine(src, abbr) {
+function sourceLine(src, abbr, range) {
   if (!src) return "";
   const mod = (U.modules || []).find((m) => m.abbr === abbr);
-  const title = src.replace(/^(Cited|Sermon on this text)\s*·\s*/, "").replace(/,\s*p\.\s*[\d–-]+\s*$/, "").trim();
+  const title = src.replace(/^(Cited|Sermon on this text)\s*·\s*/, "").replace(/,\s*p\.\s*\S+?(–\S+)?\s*$/, "").trim();
+  const page = (src.match(/,\s*p\.\s*([^–\s]+)/) || [])[1] || "";
+  const book = mod?.volumes?.[title];
   const url = mod?.links?.[title];
-  return `<div class="comm-srcline">${esc(src)}${url ? ` · <a href="#" data-external="${esc(url)}" title="Free scan of the original book (Internet Archive)">Read the original ↗</a>` : ""}</div>`;
+  return `<div class="comm-srcline">${esc(src)}${book ? ` · <a href="#" class="open-book" data-open-book="${esc(book)}" data-page="${esc(page)}" data-range="${range || ""}" title="Read the whole book here, opened at this page">Open the full book</a>` : ""}${url ? ` · <a href="#" data-external="${esc(url)}" title="Free scan of the original book (Internet Archive)">scan ↗</a>` : ""}</div>`;
 }
+
+// ======================================================================== full-book reader
+const READER = { id: null, meta: null, chunks: new Map(), loaded: new Set(), range: null, observer: null };
+const bookBase = (id) => `${MODULES_REPO}/books/${id}`;
+
+async function openBook(id, pageLabel, range) {
+  const r = $("#reader");
+  try {
+    if (READER.id !== id) {
+      READER.meta = await fetchJsonCached(`${bookBase(id)}/meta.json`);
+      READER.id = id; READER.chunks.clear(); READER.loaded.clear();
+    }
+  } catch (e) { return toast(`Could not open the book: ${e.message}`); }
+  const m = READER.meta;
+  READER.range = range ? range.split("-").map(Number) : null;
+  $("#reader-title").textContent = m.title;
+  $("#reader-author").textContent = [m.author, m.year].filter(Boolean).join(" · ");
+  $("#reader-of").textContent = `/ ${m.pages.length}`;
+  r.hidden = false;
+  const body = $("#reader-body");
+  body.innerHTML = m.pages.map((label, i) => `<section class="reader-page" data-i="${i}" data-label="${esc(label)}"><div class="pg">${/^\d+$/.test(label) ? "p. " : ""}${esc(label)}</div><div class="reader-more">…</div></section>`).join("");
+  let idx = m.pages.indexOf(String(pageLabel));
+  if (idx < 0 && /^\d+$/.test(pageLabel)) idx = m.pages.findIndex((l) => /^\d+$/.test(l) && +l >= +pageLabel);
+  if (idx < 0) idx = 0;
+  // load the pages around the target, then lazily as the reader scrolls
+  READER.observer?.disconnect();
+  READER.observer = new IntersectionObserver((entries) => {
+    for (const en of entries) if (en.isIntersecting) loadChunkFor(+en.target.dataset.i);
+    const top = entries.find((en) => en.isIntersecting);
+    if (top) $("#reader-page").value = m.pages[+top.target.dataset.i];
+  }, { root: body, rootMargin: "600px 0px" });
+  $$(".reader-page", body).forEach((el) => READER.observer.observe(el));
+  await loadChunkFor(idx);
+  const target = body.querySelector(`.reader-page[data-i="${idx}"]`);
+  target.classList.add("target");
+  body.scrollTop = target.offsetTop - body.offsetTop - 8;
+  const hit = target.querySelector("a.hit");
+  if (hit) body.scrollTop = Math.max(0, hit.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 120);
+  $("#reader-page").value = m.pages[idx];
+}
+
+async function loadChunkFor(i) {
+  const m = READER.meta;
+  const k = Math.floor(i / m.chunk);
+  if (READER.loaded.has(k)) return;
+  READER.loaded.add(k);
+  let pages;
+  try { pages = await fetchJsonCached(`${bookBase(READER.id)}/${String(k).padStart(4, "0")}.json.gz`, { gz: true }); }
+  catch (e) { READER.loaded.delete(k); return; }
+  pages.forEach((html, j) => {
+    const el = $(`#reader-body .reader-page[data-i="${k * m.chunk + j}"]`);
+    if (!el) return;
+    el.querySelector(".reader-more")?.remove();
+    el.insertAdjacentHTML("beforeend", html || "<p></p>");
+    if (READER.range) {
+      for (const a of el.querySelectorAll("a[data-ref]")) {
+        const v = +a.dataset.ref;
+        if (v >= READER.range[0] && v <= (READER.range[1] || READER.range[0])) a.classList.add("hit");
+      }
+    }
+  });
+}
+
+function readerGoto(delta, label) {
+  const m = READER.meta; if (!m) return;
+  const cur = m.pages.indexOf($("#reader-page").value);
+  let i = label !== undefined ? m.pages.indexOf(String(label)) : Math.max(0, Math.min(m.pages.length - 1, (cur < 0 ? 0 : cur) + delta));
+  if (i < 0 && /^\d+$/.test(label)) i = m.pages.findIndex((l) => /^\d+$/.test(l) && +l >= +label);
+  if (i < 0) return;
+  loadChunkFor(i).then(() => {
+    const el = $(`#reader-body .reader-page[data-i="${i}"]`);
+    $("#reader-body").scrollTop = el.offsetTop - $("#reader-body").offsetTop - 8;
+    $("#reader-page").value = m.pages[i];
+  });
+}
+const closeReader = () => { $("#reader").hidden = true; READER.observer?.disconnect(); };
 
 // ======================================================================== copy & cite
 async function copyText(text, what) {
@@ -1096,6 +1174,11 @@ function selectionContext() {
     const section = sec.querySelector("h4, .outline-head b")?.textContent || "";
     const src = sec.querySelector(".comm-srcline")?.textContent || "";
     return { text, cite: () => citeSource(text, { author: d.author, title: d.name, section, src }), label: section };
+  }
+  const page = a?.closest(".reader-page");
+  if (page && $("#reader").contains(f) && READER.meta) {
+    const m = READER.meta, label = page.dataset.label;
+    return { text, cite: () => citeSource(text, { author: m.author, title: m.title, src: `${m.title}, p. ${label}` }), label: `${m.title}, p. ${label}` };
   }
   const dict = a?.closest(".dict-entry");
   if (dict && dict.contains(f)) {
@@ -1375,6 +1458,14 @@ function bindEvents() {
     $("#tooltip").hidden = true; $("#tooltip").dataset.for = "";
     if (!e.target.closest("#book-picker, #ref-btn")) $("#book-picker").hidden = true;
     if (!e.target.closest("#verse-menu")) $("#verse-menu").hidden = true;
+    const ob = e.target.closest("[data-open-book]");
+    if (ob) { e.preventDefault(); return openBook(ob.dataset.openBook, ob.dataset.page, ob.dataset.range); }
+    const rd = e.target.closest("[data-reader]");
+    if (rd) {
+      if (rd.dataset.reader === "close") return closeReader();
+      return readerGoto(rd.dataset.reader === "next" ? 1 : -1);
+    }
+    if (e.target.closest("#reader a[data-ref]") && isPhone()) closeReader();
     const dop = e.target.closest("[data-drawer-open]");
     if (dop) { e.preventDefault(); S.drawer = null; return openDrawer(dop.dataset.drawerOpen); }
     const sy = e.target.closest("[data-sync]");
@@ -1516,6 +1607,8 @@ function bindEvents() {
   });
   document.addEventListener("keydown", (e) => {
     if (e.target.id === "lex-q" && e.key === "Enter") lexiconSearch(e.target.value);
+    if (e.target.id === "reader-page" && e.key === "Enter") readerGoto(0, e.target.value.trim());
+    if (e.key === "Escape" && !$("#reader").hidden) closeReader();
   });
 
   // tooltips
@@ -1633,6 +1726,7 @@ function importUser() {
 async function boot() {
   $("#status-platform").textContent = { desktop: "Desktop", android: "Android", web: "Web · WebAssembly" }[platform];
   if (platform !== "web") $("#get-app")?.remove();
+  document.documentElement.classList.add(`platform-${platform}`);
   setMobileView("bible");
   if (isPhone()) $("#go-input").placeholder = "Passage (jn 3:16) or search…";
   const saved = await loadUser();

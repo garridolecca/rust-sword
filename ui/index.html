@@ -2,7 +2,7 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Rust-Sword</title>
   <meta name="description" content="Rust-Sword: free Bible study with Strong's lexicon, commentary, dictionary, cross references and search." />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
@@ -109,6 +109,21 @@
       <span id="status-platform"></span>
     </footer>
   </div>
+
+  <!-- full-book reader -->
+  <section class="reader" id="reader" hidden aria-label="Book reader">
+    <header class="reader-head">
+      <button class="icon-btn" data-reader="close" title="Close the book"><svg><use href="#i-x"/></svg></button>
+      <div class="reader-title"><b id="reader-title"></b><small id="reader-author"></small></div>
+      <div class="reader-nav">
+        <button class="icon-btn sm" data-reader="prev" title="Previous page"><svg><use href="#i-chev-left"/></svg></button>
+        <label class="reader-page-box"><span>p.</span><input id="reader-page" inputmode="numeric" /><span id="reader-of"></span></label>
+        <button class="icon-btn sm" data-reader="next" title="Next page"><svg><use href="#i-chev-right"/></svg></button>
+      </div>
+      <div class="seg mini-seg reader-size"><button data-ss="-1">A−</button><button data-ss="1">A+</button></div>
+    </header>
+    <div class="reader-body" id="reader-body"></div>
+  </section>
 
   <!-- popovers -->
   <div class="popover book-picker" id="book-picker" hidden></div>

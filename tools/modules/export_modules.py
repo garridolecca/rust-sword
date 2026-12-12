@@ -561,11 +561,65 @@ def build(only=None, dry=False):
     print(f"registry: {len(registry)} modules, {total / 1e6:.1f} MB compressed")
 
 
+# ------------------------------------------------------------------ full books (in-app reader)
+BOOK_CHUNK = 20
+
+
+def export_books(only=None):
+    """Write the full text of every module volume for the in-app reader:
+        books/b<id>/meta.json        {id, title, author, year, pages:[labels], chunk}
+        books/b<id>/<NNNN>.json.gz   [html of page, ...]  (BOOK_CHUNK pages each)
+    and record {short title: book id} in each module ("volumes") so a section's
+    source line can open the book at its page."""
+    c = db()
+    reg_path = OUT / "registry.json"
+    reg = json.loads(reg_path.read_text(encoding="utf-8"))
+    plans = {mid: bids for mid, _, _, bids in plan_modules(c)}
+    done = 0
+    for m in reg["modules"]:
+        if only and m["abbr"] not in only:
+            continue
+        books = {}
+        for bid in plans.get(m["abbr"], []):
+            title, author, year = c.execute("select title, authors, year from books where id=?", (bid,)).fetchone()
+            book_id = f"b{bid}"
+            books[short_title(title)] = book_id
+            d = OUT / "books" / book_id
+            if (d / "meta.json").exists() and "--force" not in sys.argv:
+                continue
+            d.mkdir(parents=True, exist_ok=True)
+            labels, htmls = [], []
+            for rowid, page, t in book_pages(c, bid):
+                t = re.sub(r"(?m)^#+\s*", "", t or "")
+                labels.append(str(page))
+                htmls.append(to_html(re.sub(r"[ \t]+", " ", t)))
+            for k in range(0, len(htmls), BOOK_CHUNK):
+                raw = json.dumps(htmls[k:k + BOOK_CHUNK], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                (d / f"{k // BOOK_CHUNK:04d}.json.gz").write_bytes(gzip.compress(raw, 9, mtime=0))
+            meta = {"id": book_id, "title": title, "author": display_name(author), "year": year,
+                    "pages": labels, "chunk": BOOK_CHUNK, "license": "Public domain"}
+            (d / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+            done += 1
+        m["volumes"] = books  # NOT "books": that key lists the Bible books a module covers
+        m["version"] = max(int(m.get("version") or 1), 3)
+        mj = OUT / "modules" / m["abbr"] / "module.json"
+        if mj.exists():
+            x = json.loads(mj.read_text(encoding="utf-8"))
+            x["volumes"], x["version"] = books, m["version"]
+            mj.write_text(json.dumps(x, ensure_ascii=False, indent=1), encoding="utf-8")
+        reg_path.write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"{m['abbr']}: {len(books)} books", flush=True)
+    print(f"wrote {done} books", flush=True)
+
+
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv) > 1 else "pilot"
     kjv, counts = load_kjv()
     c = db()
     report = []
+    if mode == "books":
+        export_books({a for a in sys.argv[2:] if not a.startswith("--")} or None)
+        sys.exit()
     if mode in ("build", "plan"):
         only = sys.argv[sys.argv.index("--only") + 1].split(",") if "--only" in sys.argv else None
         if mode == "plan":

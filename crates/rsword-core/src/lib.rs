@@ -288,9 +288,11 @@ impl Library {
         }
         if cmd == "modules_set" {
             // the front end registers the user's installed modules
+            // one malformed entry must not drop the others
             let list: Vec<ResourceMeta> = args
                 .get("modules")
-                .and_then(|m| serde_json::from_value(m.clone()).ok())
+                .and_then(Value::as_array)
+                .map(|v| v.iter().filter_map(|m| serde_json::from_value(m.clone()).ok()).collect())
                 .unwrap_or_default();
             let keep: std::collections::HashSet<String> = list.iter().map(|m| m.abbr.clone()).collect();
             let builtin: std::collections::HashSet<String> =

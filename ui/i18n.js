@@ -7,7 +7,7 @@
 // is never touched: those containers carry data-noi18n (or are listed in
 // CONTENT below).
 
-const CONTENT = "#bible-text, .comm-sec, .outline-body, .dict-entry, .lex-row div, .lemma, .lex-xlit, .cmp-item div, .hit div, .list-item p, .xref span, textarea, .tooltip .tt-text, [data-noi18n]";
+const CONTENT = "#bible-text, .reader-body, #reader-title, #reader-author, .comm-sec > p, .outline-body > p, .dict-entry, .lex-row div, .lemma, .lex-xlit, .cmp-item div, .hit div, .list-item p, .xref span, textarea, .tooltip .tt-text, [data-noi18n]";
 
 const ES = {
   // top bar & navigation
@@ -106,12 +106,15 @@ const ES = {
   "No comment on": "Sin comentario sobre", "Not found.": "No encontrado.",
   "Read the original ↗": "Leer el original ↗", "Free scan of the original book (Internet Archive)": "Copia escaneada gratuita del libro original (Internet Archive)",
   "Double-click a word to open it in the Lexicon": "Doble clic en una palabra para abrirla en el Léxico",
+  "Open the full book": "Abrir el libro completo", "Read the whole book here, opened at this page": "Lee el libro completo aquí, abierto en esta página",
+  "scan ↗": "escaneo ↗", "Close the book": "Cerrar el libro", "Previous page": "Página anterior", "Next page": "Página siguiente",
+  "Book reader": "Lector de libros",
   "Desktop": "Escritorio", "Android": "Android", "Web": "Web", "Web · WebAssembly": "Web · WebAssembly",
 };
 
 // phrases with variable parts
 const ES_PATTERNS = [
-  [/^Copied (.+)$/, "Copiado: $1"], [/^Bookmarked (.+)$/, "Marcado: $1"], [/^Switched to (.+)$/, "Cambiado a $1"],
+  [/^Copied (.+)$/, "Copiado: $1"], [/^Could not open the book: (.+)$/, "No se pudo abrir el libro: $1"], [/^Bookmarked (.+)$/, "Marcado: $1"], [/^Switched to (.+)$/, "Cambiado a $1"],
   [/^Text size (\d+)px$/, "Tamaño del texto $1 px"], [/^Bookmark (.+)$/, "Marcar $1"], [/^Note · (.+)$/, "Nota · $1"],
   [/^Cross references · (.+)$/, "Referencias cruzadas · $1"], [/^Compare · (.+)$/, "Comparar · $1"],
   [/^Find all (\d[\d,]*) verses$/, "Ver los $1 versículos"], [/^(\d[\d,]*) verses?( with (.+))?$/, (m, n, w, s) => `${n} versículo${n === "1" ? "" : "s"}${s ? " con " + s : ""}`],

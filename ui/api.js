@@ -60,6 +60,21 @@ export async function fetchModuleFile(id, file, { cache = true } = {}) {
   return new Response(stream).text();
 }
 
+/** Fetch JSON (optionally .gz) with the module cache; used by the book reader. */
+export async function fetchJsonCached(url, { gz = false } = {}) {
+  let res = null, store = null;
+  if ("caches" in window) {
+    try { store = await caches.open(MODULE_CACHE); res = await store.match(url); } catch {}
+  }
+  if (!res) {
+    res = await fetch(url);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    if (store) { try { await store.put(url, res.clone()); } catch {} }
+  }
+  if (!gz) return res.json();
+  return JSON.parse(await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).text());
+}
+
 export async function dropModuleCache(id) {
   const m = moduleInfo.get(id);
   if (!m || !("caches" in window)) return;
