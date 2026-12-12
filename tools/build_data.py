@@ -104,21 +104,28 @@ def parse_usfm_dir(folder, keep_strongs):
     return verses
 
 
-BIBLES = [
-    ("KJV", "King James Version (1769)", "kjv", True),
-    ("ASV", "American Standard Version (1901)", "asv", False),
-    ("WEB", "World English Bible", "web", False),
+BIBLES = [  # (abbr, name, folder in data-raw, keep Strong's numbers, language)
+    ("KJV", "King James Version (1769)", "kjv", True, "en"),
+    ("RV1909", "Reina-Valera 1909", "rv1909", True, "es"),
+    ("BES", "La Biblia en Español Sencillo", "bes", False, "es"),
+    ("BLM", "Biblia Libre para el Mundo", "blm", False, "es"),
+    ("ASV", "American Standard Version (1901)", "asv", False, "en"),
+    ("WEB", "World English Bible", "web", False, "en"),
+    ("GNV", "Geneva Bible (1599)", "gnv", False, "en"),
+    ("YLT", "Young's Literal Translation (1898)", "ylt", False, "en"),
+    ("DBY", "Darby Translation (1890)", "dby", False, "en"),
+    ("DRA", "Douay-Rheims (1899)", "dra", False, "en"),
 ]
 
 
 def build_bibles():
     meta = []
-    for abbr, name, folder, strongs in BIBLES:
+    for abbr, name, folder, strongs, lang in BIBLES:
         verses = parse_usfm_dir(RAW / folder, strongs)
         books = sorted({v[0] // 1_000_000 for v in verses})
         assert len(books) == 66, (abbr, len(books))
         write(f"bible-{abbr.lower()}.json", {"abbr": abbr, "name": name, "strongs": strongs, "verses": verses})
-        meta.append({"abbr": abbr, "name": name, "strongs": strongs, "file": f"bible-{abbr.lower()}.json"})
+        meta.append({"abbr": abbr, "name": name, "strongs": strongs, "lang": lang, "file": f"bible-{abbr.lower()}.json"})
         print(f"  {abbr}: {len(verses)} verses")
     return meta
 

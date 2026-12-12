@@ -30,6 +30,9 @@ pub struct ResourceMeta {
     /// tab label ("Gill", "Owen")
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short: Option<String>,
+    /// language of a Bible ("en", "es")
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
     #[serde(default)]
     pub strongs: bool,
     /// commentaries: one file per book, `<stem>-<BB>.json`
@@ -279,6 +282,10 @@ impl Library {
     /// JSON-in / JSON-out API used by both front ends.
     /// Returns `{"ok": ...}`, `{"need": file}` or `{"error": msg}`.
     pub fn rpc(&mut self, cmd: &str, args: &Value) -> Value {
+        if cmd == "set_lang" {
+            refs::set_lang(args.get("lang").and_then(Value::as_str).unwrap_or("en"));
+            return json!({ "ok": true });
+        }
         if cmd == "modules_set" {
             // the front end registers the user's installed modules
             let list: Vec<ResourceMeta> = args
@@ -374,7 +381,7 @@ impl Library {
                 let books: Vec<Value> = refs::BOOKS
                     .iter()
                     .enumerate()
-                    .map(|(i, b)| json!({ "id": i + 1, "osis": b.0, "name": b.1, "chapters": self.chapter_counts[i] }))
+                    .map(|(i, b)| json!({ "id": i + 1, "osis": b.0, "name": b.1, "name_es": refs::BOOKS_ES[i], "chapters": self.chapter_counts[i] }))
                     .collect();
                 json!({
                     // one version for the whole workspace (engine, desktop, web, Android)

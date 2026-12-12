@@ -1,0 +1,217 @@
+// Interface language (English / Spanish).
+//
+// The interface is written in English; in Spanish a MutationObserver swaps
+// every interface text node and the title / placeholder / aria attributes
+// using the dictionary below (exact phrases first, then patterns).
+// Content — Bible text, commentaries, dictionaries, lexicon entries, notes —
+// is never touched: those containers carry data-noi18n (or are listed in
+// CONTENT below).
+
+const CONTENT = "#bible-text, .comm-sec, .outline-body, .dict-entry, .lex-row div, .lemma, .lex-xlit, .cmp-item div, .hit div, .list-item p, .xref span, textarea, .tooltip .tt-text, [data-noi18n]";
+
+const ES = {
+  // top bar & navigation
+  "Rust-Sword": "Rust-Sword",
+  "Back (Alt+Left)": "Atrás (Alt+Izquierda)", "Forward (Alt+Right)": "Adelante (Alt+Derecha)",
+  "Go to a passage (jn 3:16) or search the Bible…": "Ir a un pasaje (Juan 3:16) o buscar en la Biblia…",
+  "Passage (jn 3:16) or search…": "Pasaje (Juan 3:16) o buscar…",
+  "Get the app": "Descargar la app", "Install Rust-Sword on Windows or Mac": "Instala Rust-Sword en Windows, Mac o Android",
+  "Show or hide panels": "Mostrar u ocultar paneles", "Show/hide the Bible": "Mostrar/ocultar la Biblia",
+  "Show/hide commentary & study tools": "Mostrar/ocultar comentarios y herramientas",
+  "Bible": "Biblia", "Study": "Estudio", "Smaller text": "Texto más pequeño", "Larger text": "Texto más grande",
+  "Text size (everything)": "Tamaño del texto (todo)", "Theme": "Tema", "Settings": "Ajustes",
+  "Google Drive sync": "Sincronizar con Google Drive",
+  // rail & drawers
+  "Search": "Buscar", "Search (Ctrl+Shift+F)": "Buscar (Ctrl+Mayús+F)", "Library": "Biblioteca", "Marks": "Marcadores",
+  "Bookmarks": "Marcadores", "Notes": "Notas", "Notes & highlights": "Notas y resaltados", "Plan": "Plan",
+  "Reading plan": "Plan de lectura", "About": "Acerca de", "About Rust-Sword": "Acerca de Rust-Sword", "Close": "Cerrar",
+  // bible panel
+  "Choose book and chapter": "Elegir libro y capítulo", "Previous chapter": "Capítulo anterior", "Next chapter": "Capítulo siguiente",
+  "← Previous chapter": "← Capítulo anterior", "Next chapter →": "Capítulo siguiente →",
+  "Parallel": "Paralela", "Add a parallel Bible": "Añadir una Biblia paralela", "Strong's numbers": "Números Strong",
+  "Hover": "Al pasar", "Old Testament": "Antiguo Testamento", "New Testament": "Nuevo Testamento",
+  "Drag to resize": "Arrastra para cambiar el tamaño",
+  // study tabs
+  "Commentary": "Comentario", "Works": "Obras", "Cross-refs": "Referencias", "Lexicon": "Léxico",
+  "Dictionary": "Diccionario", "Compare": "Comparar",
+  "Sermons & treatises by Puritans and Reformers, indexed by passage": "Sermones y tratados de puritanos y reformadores, indexados por pasaje",
+  "Verse": "Versículo", "Chapter": "Capítulo", "Book": "Libro", "All": "Todos",
+  "Commentary text size": "Tamaño del texto del comentario",
+  "Verse: only comments on the selected verse · Chapter: the whole chapter · Book: outline of the whole book":
+    "Versículo: solo comentarios sobre el versículo · Capítulo: todo el capítulo · Libro: índice de todo el libro",
+  "Commentaries": "Comentarios", "Works & sermons": "Obras y sermones", "Dictionaries": "Diccionarios",
+  "public domain": "dominio público", "Loading…": "Cargando…",
+  "Cross references": "Referencias cruzadas",
+  "Cross references: OpenBible.info (CC-BY), ranked by votes.": "Referencias cruzadas: OpenBible.info (CC-BY), ordenadas por votos.",
+  "Definition": "Definición", "Derivation": "Derivación", "KJV usage": "Uso en la KJV", "Translated in the KJV as": "Traducido en la KJV como",
+  "Strong's number or English word (love, G26, H7225)…": "Número Strong o palabra en inglés (love, G26, H7225)…",
+  "Look up a topic, person or place…": "Buscar un tema, persona o lugar…", "Search for a term above.": "Busca un término arriba.",
+  "Compare translations": "Comparar traducciones", "Other notes in this chapter": "Otras notas en este capítulo",
+  // verse menu
+  "Add note": "Añadir nota", "Edit note": "Editar nota", "Bookmark": "Marcador", "Remove bookmark": "Quitar marcador",
+  "Copy verse": "Copiar versículo", "Copy with citation": "Copiar con cita", "Copy": "Copiar",
+  "Commentary on this verse": "Comentario sobre este versículo", "Works & sermons on this verse": "Obras y sermones sobre este versículo",
+  "Read aloud": "Leer en voz alta", "Stop reading": "Detener lectura", "Remove highlight": "Quitar resaltado",
+  // search
+  "Words, \"a phrase\", believ*, or G2316": "Palabras, \"una frase\", cre*, o G2316",
+  "All words": "Todas las palabras", "Any word": "Cualquier palabra", "Exact phrase": "Frase exacta", "Strong's #": "Nº Strong",
+  "Whole Bible": "Toda la Biblia", "Searching…": "Buscando…", "Distribution by book (OT · NT)": "Distribución por libro (AT · NT)",
+  // library
+  "Get commentaries": "Obtener comentarios", "On this device": "En este dispositivo", "Bibles": "Biblias",
+  "Lexicon & tools": "Léxico y herramientas", "Strong's Hebrew & Greek Dictionaries": "Diccionarios hebreo y griego de Strong",
+  "Install": "Instalar", "Remove": "Quitar", "Update": "Actualizar", "Open": "Abrir", "Add as parallel": "Añadir como paralela",
+  "✓ Installed": "✓ Instalado", "Already installed": "Ya instalado", "All eras": "Todas las épocas",
+  "Loading catalogue…": "Cargando catálogo…", "Nothing matches.": "No hay resultados.", "None installed yet.": "Nada instalado todavía.",
+  "Retry": "Reintentar", "Show it": "Mostrarlo", "Open it": "Abrirlo",
+  "Verse-by-verse commentaries. They appear as tabs under Commentary.": "Comentarios versículo por versículo. Aparecen como pestañas en Comentario.",
+  "Puritan and Reformer works and Spurgeon's sermons, indexed by the passages they expound or cite. They appear as tabs under Works.":
+    "Obras de puritanos y reformadores y sermones de Spurgeon, indexados por los pasajes que exponen o citan. Aparecen como pestañas en Obras.",
+  "Bible dictionaries and encyclopedias. They appear under Dictionary.": "Diccionarios y enciclopedias bíblicas. Aparecen en Diccionario.",
+  "Reformers": "Reformadores", "Puritans": "Puritanos", "18th century": "Siglo XVIII", "19th century": "Siglo XIX",
+  "20th century": "Siglo XX", "Church Fathers & Medieval": "Padres de la Iglesia y medievales", "Other": "Otros",
+  // bookmarks / notes / plan
+  "No bookmarks yet. Click a verse number to bookmark it.": "Aún no hay marcadores. Haz clic en el número de un versículo para marcarlo.",
+  "No notes yet.": "Aún no hay notas.", "No highlights yet.": "Aún no hay resaltados.", "Delete note": "Borrar nota",
+  "Start today": "Empezar hoy", "Read the whole Bible in 365 days, about 3–4 chapters a day.": "Lee toda la Biblia en 365 días, unos 3–4 capítulos al día.",
+  // settings
+  "Light": "Claro", "Sepia": "Sepia", "Dark": "Oscuro", "Language": "Idioma", "Interface language": "Idioma de la interfaz",
+  "Text size": "Tamaño del texto", "Everything: Bible, commentaries, dictionary, lexicon, notes, search": "Todo: Biblia, comentarios, diccionario, léxico, notas, búsqueda",
+  "Study panel size": "Tamaño del panel de estudio", "Extra scaling for commentaries & tools": "Escala adicional para comentarios y herramientas",
+  "Panels": "Paneles", "Commentary & study": "Comentario y estudio", "Commentary shows": "El comentario muestra",
+  "Whole chapter": "Todo el capítulo", "Selected verse only": "Solo el versículo seleccionado",
+  "Bible font": "Fuente de la Biblia", "Serif": "Con serifa", "Sans-serif": "Sin serifa", "Layout": "Diseño",
+  "For a single Bible": "Para una sola Biblia", "Paragraphs": "Párrafos", "Verse per line": "Un versículo por línea",
+  "Words of Christ in red": "Palabras de Cristo en rojo", "On": "Sí", "Off": "No", "KJV only": "Solo KJV y RV1909",
+  "Hidden": "Ocultos", "On hover": "Al pasar el cursor", "Always shown": "Siempre visibles",
+  "Your data": "Tus datos", "Notes, highlights, bookmarks": "Notas, resaltados, marcadores", "Export": "Exportar", "Import": "Importar",
+  "Citation style": "Estilo de cita", "Simple": "Sencillo", "Turabian footnote": "Nota al pie (Turabian)",
+  "Keep notes, highlights, bookmarks, reading plan, settings and installed modules safe and the same on all your devices. Uses a private app folder in your Drive.":
+    "Mantén tus notas, resaltados, marcadores, plan de lectura, ajustes y módulos instalados seguros e iguales en todos tus dispositivos. Usa una carpeta privada de la app en tu Drive.",
+  "Connect Google Drive": "Conectar Google Drive", "Waiting for Google…": "Esperando a Google…", "Sync now": "Sincronizar ahora",
+  "Syncing…": "Sincronizando…", "Disconnect": "Desconectar", "Not configured in this build yet.": "Todavía no configurado en esta versión.",
+  "Not available in this build. Use Export / Import.": "No disponible en esta versión. Usa Exportar / Importar.",
+  "Saved in your app-data folder.": "Guardado en la carpeta de datos de la app.",
+  "Saved on this phone. Export it to keep a backup or move it to another device.": "Guardado en este teléfono. Exporta para tener una copia o pasarlo a otro dispositivo.",
+  "Saved in this browser (local storage). Export it to keep a backup or move it to the desktop app.": "Guardado en este navegador. Exporta para tener una copia o pasarlo a la app de escritorio.",
+  "What's new": "Novedades", "What's new / all versions": "Novedades / todas las versiones", "Download page": "Página de descarga",
+  "Keyboard": "Teclado", "Texts & data": "Textos y datos",
+  // updates & sync messages
+  "Download update": "Descargar actualización", "Later": "Más tarde",
+  "Updated from your other devices.": "Actualizado desde tus otros dispositivos.", "Removed.": "Quitado.",
+  "Bookmark removed": "Marcador quitado", "Clipboard unavailable": "Portapapeles no disponible",
+  "Sign in with Google in your browser, then come back here.": "Inicia sesión con Google en tu navegador y vuelve aquí.",
+  "Disconnected from Google Drive. Your data stays on this device.": "Desconectado de Google Drive. Tus datos se quedan en este dispositivo.",
+  "Click to sync with Google Drive": "Haz clic para sincronizar con Google Drive",
+  "Imported notes, highlights and bookmarks": "Notas, resaltados y marcadores importados",
+  "No comment on": "Sin comentario sobre", "Not found.": "No encontrado.",
+  "Desktop": "Escritorio", "Android": "Android", "Web": "Web", "Web · WebAssembly": "Web · WebAssembly",
+};
+
+// phrases with variable parts
+const ES_PATTERNS = [
+  [/^Copied (.+)$/, "Copiado: $1"], [/^Bookmarked (.+)$/, "Marcado: $1"], [/^Switched to (.+)$/, "Cambiado a $1"],
+  [/^Text size (\d+)px$/, "Tamaño del texto $1 px"], [/^Bookmark (.+)$/, "Marcar $1"], [/^Note · (.+)$/, "Nota · $1"],
+  [/^Cross references · (.+)$/, "Referencias cruzadas · $1"], [/^Compare · (.+)$/, "Comparar · $1"],
+  [/^Find all (\d[\d,]*) verses$/, "Ver los $1 versículos"], [/^(\d[\d,]*) verses?( with (.+))?$/, (m, n, w, s) => `${n} versículo${n === "1" ? "" : "s"}${s ? " con " + s : ""}`],
+  [/^showing (\d+)$/, "mostrando $1"], [/^Day (\d+)( · today)?$/, (m, d, t) => `Día ${d}${t ? " · hoy" : ""}`],
+  [/^(\d+) of 365 days$/, "$1 de 365 días"], [/^Topics in (.+)$/, "Temas en $1"],
+  [/^Installed (.+?)\.?$/, "Instalado: $1"], [/^Install failed: (.+)$/, "Error al instalar: $1"],
+  [/^Could not install (.+?): (.+)$/, "No se pudo instalar $1: $2"], [/^Could not connect: (.+)$/, "No se pudo conectar: $1"],
+  [/^(.+) is already installed\. Find it in the Works tabs\.$/, "$1 ya está instalado. Está en las pestañas de Obras."],
+  [/^(.+) is already installed\. Find it in the Commentary tabs\.$/, "$1 ya está instalado. Está en las pestañas de Comentario."],
+  [/^(.+) is already being installed\. Please wait\.$/, "$1 ya se está instalando. Espera, por favor."],
+  [/^Connected( as (.+))?\. Syncing…$/, (m, a, e) => `Conectado${e ? " como " + e : ""}. Sincronizando…`],
+  [/^Rust-Sword (\S+) is available$/, "Rust-Sword $1 está disponible"], [/^You have (\S+)\.$/, "Tienes la $1."],
+  [/^Downloading (.+)…$/, "Descargando $1…"], [/^Installing…$/, "Instalando…"], [/^Downloading (\d+)\/(\d+)…$/, "Descargando $1/$2…"],
+  [/^Search (.+) \(author or title\)$/, "Buscar $1 (autor o título)"], [/^(\d+) volumes$/, "$1 volúmenes"],
+  [/^(\d+) books$/, "$1 libros"], [/^whole Bible$/, "toda la Biblia"], [/^Commentaries \((\d+)\)$/, "Comentarios ($1)"],
+  [/^Works & sermons \((\d+)\)$/, "Obras y sermones ($1)"], [/^Dictionaries \((\d+)\)$/, "Diccionarios ($1)"],
+  [/^Notes \((\d+)\)$/, "Notas ($1)"], [/^Highlights \((\d+)\)$/, "Resaltados ($1)"], [/^Commentaries (\d+)$/, "Comentarios $1"],
+  [/^Works & sermons (\d+)$/, "Obras y sermones $1"], [/^Dictionaries (\d+)$/, "Diccionarios $1"],
+  [/^No comment on (.+?)\.?$/, "Sin comentario sobre $1."], [/^Highlight (\w+)$/, "Resaltar"],
+  [/^Desktop · (v\S+)$/, "Escritorio · $1"], [/^Web · WebAssembly · (v\S+)$/, "Web · WebAssembly · $1"],
+  [/^(.+) has no comments on (.+?)\.(.*)$/, "$1 no tiene comentarios sobre $2.$3"],
+  [/^Synced with Google Drive( at (.+))?$/, (m, a, t) => `Sincronizado con Google Drive${t ? " a las " + t : ""}`],
+  [/^Every (commentary|work) on the selected verse$/, (m, k) => `Todos los ${k === "work" ? "obras" : "comentarios"} sobre el versículo`],
+  [/^Add (commentaries|works) from the library$/, (m, k) => `Añadir ${k === "works" ? "obras" : "comentarios"} desde la biblioteca`],
+  [/^Browse (commentaries|works)$/, (m, k) => `Explorar ${k === "works" ? "obras" : "comentarios"}`],
+];
+
+let lang = "en";
+let observer = null;
+const originals = new WeakMap(); // node -> original English text
+const attrOriginals = new WeakMap();
+const ATTRS = ["title", "placeholder", "aria-label", "aria-description"];
+
+export const getLang = () => lang;
+
+/** Translate a string (for code that builds messages itself). */
+export function t(en) {
+  if (lang !== "es" || !en) return en;
+  const s = String(en);
+  const core = s.trim();
+  if (ES[core] !== undefined) return s.replace(core, ES[core]);
+  for (const [re, rep] of ES_PATTERNS) {
+    if (re.test(core)) return s.replace(core, core.replace(re, rep));
+  }
+  return s;
+}
+
+function inContent(el) {
+  return !!el?.closest?.(CONTENT);
+}
+
+function translateNode(node) {
+  if (node.nodeType === 3) {
+    const parent = node.parentElement;
+    if (!parent || inContent(parent) || /^(SCRIPT|STYLE)$/.test(parent.tagName)) return;
+    const raw = node.nodeValue;
+    if (!raw || !raw.trim()) return;
+    if (!originals.has(node)) originals.set(node, raw);
+    const en = originals.get(node);
+    const out = lang === "es" ? t(en) : en;
+    if (node.nodeValue !== out) node.nodeValue = out;
+    return;
+  }
+  if (node.nodeType !== 1 || inContent(node)) return;
+  let saved = attrOriginals.get(node);
+  for (const a of ATTRS) {
+    if (!node.hasAttribute(a)) continue;
+    if (!saved) { saved = {}; attrOriginals.set(node, saved); }
+    if (!(a in saved)) saved[a] = node.getAttribute(a);
+    const out = lang === "es" ? t(saved[a]) : saved[a];
+    if (node.getAttribute(a) !== out) node.setAttribute(a, out);
+  }
+  for (const child of node.childNodes) translateNode(child);
+}
+
+/** Switch language; translates the page now and everything rendered later. */
+export function setLang(l) {
+  lang = l === "es" ? "es" : "en";
+  document.documentElement.lang = lang;
+  if (!observer) {
+    observer = new MutationObserver((muts) => {
+      for (const m of muts) {
+        if (m.type === "characterData") {
+          const n = m.target;
+          const orig = originals.get(n);
+          // our own write? then nothing to do; otherwise the app changed the text
+          if (orig !== undefined && n.nodeValue === (lang === "es" ? t(orig) : orig)) continue;
+          originals.delete(n);
+          translateNode(n);
+        } else if (m.type === "attributes") {
+          const saved = attrOriginals.get(m.target);
+          const v = m.target.getAttribute(m.attributeName);
+          if (saved && v !== (lang === "es" ? t(saved[m.attributeName]) : saved[m.attributeName])) saved[m.attributeName] = v;
+          translateNode(m.target);
+        } else {
+          m.addedNodes.forEach(translateNode);
+        }
+      }
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+  }
+  observer.disconnect();
+  translateNode(document.body);
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS });
+}

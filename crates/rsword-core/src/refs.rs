@@ -72,6 +72,31 @@ pub const BOOKS: [(&str, &str, &[&str]); 66] = [
     ("Rev", "Revelation", &["re", "rv", "apocalypse", "revelations"]),
 ];
 
+/// Spanish book names (Reina-Valera tradition).
+pub const BOOKS_ES: [&str; 66] = [
+    "Génesis", "Éxodo", "Levítico", "Números", "Deuteronomio", "Josué", "Jueces", "Rut", "1 Samuel", "2 Samuel",
+    "1 Reyes", "2 Reyes", "1 Crónicas", "2 Crónicas", "Esdras", "Nehemías", "Ester", "Job", "Salmos", "Proverbios",
+    "Eclesiastés", "Cantares", "Isaías", "Jeremías", "Lamentaciones", "Ezequiel", "Daniel", "Oseas", "Joel", "Amós",
+    "Abdías", "Jonás", "Miqueas", "Nahúm", "Habacuc", "Sofonías", "Hageo", "Zacarías", "Malaquías", "Mateo",
+    "Marcos", "Lucas", "Juan", "Hechos", "Romanos", "1 Corintios", "2 Corintios", "Gálatas", "Efesios", "Filipenses",
+    "Colosenses", "1 Tesalonicenses", "2 Tesalonicenses", "1 Timoteo", "2 Timoteo", "Tito", "Filemón", "Hebreos", "Santiago", "1 Pedro",
+    "2 Pedro", "1 Juan", "2 Juan", "3 Juan", "Judas", "Apocalipsis",
+];
+
+/// Extra Spanish abbreviations and alternative names.
+const ALIASES_ES: [(&str, u32); 22] = [
+    ("gn", 1), ("ex", 2), ("lv", 3), ("nm", 4), ("dt", 5), ("jos", 6), ("jue", 7), ("sal", 19), ("pr", 20),
+    ("ec", 21), ("cantardeloscantares", 22), ("cnt", 22), ("is", 23), ("jr", 24), ("mt", 40), ("mr", 41),
+    ("mc", 41), ("lc", 42), ("jn", 43), ("hch", 44), ("ap", 66), ("stg", 59),
+];
+
+static SPANISH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Language for labels produced by the engine ("es" or anything else = English).
+pub fn set_lang(lang: &str) {
+    SPANISH.store(lang.starts_with("es"), std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Pack a reference into one integer: BBCCCVVV.
 pub fn vid(book: u32, chapter: u32, verse: u32) -> u32 {
     book * 1_000_000 + chapter * 1000 + verse
@@ -87,7 +112,11 @@ pub fn verse_of(id: u32) -> u32 {
 }
 
 pub fn book_name(book: u32) -> &'static str {
-    BOOKS.get(book.wrapping_sub(1) as usize).map(|b| b.1).unwrap_or("?")
+    let i = book.wrapping_sub(1) as usize;
+    if SPANISH.load(std::sync::atomic::Ordering::Relaxed) {
+        return BOOKS_ES.get(i).copied().unwrap_or("?");
+    }
+    BOOKS.get(i).map(|b| b.1).unwrap_or("?")
 }
 
 /// "John 3:16" / "John 3:16-18" / "Ps 23" style label.
@@ -121,7 +150,19 @@ pub struct ParsedRef {
 }
 
 fn norm(s: &str) -> String {
-    s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
+    s.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .map(|c| match c {
+            'á' | 'à' | 'â' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'ñ' => 'n',
+            c => c,
+        })
+        .collect()
 }
 
 /// Resolve a (normalised) book token to a book number.
@@ -136,9 +177,23 @@ pub fn find_book(token: &str) -> Option<u32> {
             return Some(i as u32 + 1);
         }
     }
-    // unique-ish prefix of the full name (canonical order wins)
+    // Spanish names and abbreviations
+    for (i, name) in BOOKS_ES.iter().enumerate() {
+        if norm(name) == t {
+            return Some(i as u32 + 1);
+        }
+    }
+    if let Some((_, b)) = ALIASES_ES.iter().find(|(a, _)| *a == t) {
+        return Some(*b);
+    }
+    // unique-ish prefix of the full name (canonical order wins), English then Spanish
     for (i, (_, name, _)) in BOOKS.iter().enumerate() {
         if norm(name).starts_with(&t) && t.len() >= 2 {
+            return Some(i as u32 + 1);
+        }
+    }
+    for (i, name) in BOOKS_ES.iter().enumerate() {
+        if norm(name).starts_with(&t) && t.len() >= 3 {
             return Some(i as u32 + 1);
         }
     }
@@ -196,6 +251,15 @@ mod tests {
         assert_eq!(parse("phil 4:13").unwrap().book, 50);
         assert_eq!(parse("Song of Solomon 2:4").unwrap().book, 22);
         assert!(parse("xyz 1").is_none());
+        // Spanish
+        assert_eq!(parse("Juan 3:16").unwrap().book, 43);
+        assert_eq!(parse("Génesis 1:1").unwrap().book, 1);
+        assert_eq!(parse("genesis 1").unwrap().book, 1);
+        assert_eq!(parse("Apocalipsis 22").unwrap().book, 66);
+        assert_eq!(parse("1 Corintios 13").unwrap().book, 46);
+        assert_eq!(parse("Santiago 1:5").unwrap().book, 59);
+        assert_eq!(parse("Hechos 2").unwrap().book, 44);
+        assert_eq!(parse("Salmos 23").unwrap().book, 19);
     }
     #[test]
     fn labels() {

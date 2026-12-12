@@ -1,5 +1,6 @@
 import { rpc, platform, loadUser, saveUser, setLoadingHandler, setModuleInfo, fetchModuleFile, dropModuleCache, invokeDesktop } from "./api.js";
 import * as Sync from "./sync.js";
+import { setLang, t, getLang } from "./i18n.js";
 
 // ======================================================================== state
 const $ = (s, el = document) => el.querySelector(s);
@@ -19,6 +20,7 @@ const HL_COLORS = ["yellow", "green", "blue", "pink", "orange"];
 
 const DEFAULT_SETTINGS = {
   theme: "light", fontSize: 19, font: "serif", redLetter: true, strongs: "hover",
+  lang: /^es\b/i.test(navigator.language || "") ? "es" : "en", citeStyle: "simple",
   layout: "paragraph", studyWidth: 440,
   studyScale: 1, showBible: true, showStudy: true, commFilter: "chapter", comm: "MHCC",
 };
@@ -160,7 +162,7 @@ async function syncAction(what) {
   }
 }
 
-const bookName = (b) => S.info?.books[b - 1]?.name ?? "";
+const bookName = (b) => (getLang() === "es" ? S.info?.books[b - 1]?.name_es : S.info?.books[b - 1]?.name) ?? "";
 const refLabel = (id) => `${bookName(bookOf(id))} ${chapOf(id)}:${verseOf(id)}`;
 
 function status(msg) {
@@ -208,6 +210,20 @@ setLoadingHandler((on, msg) => {
 });
 
 // ======================================================================== settings
+/** Language change: interface, engine labels, and a matching Bible. */
+async function applyLanguage(prev) {
+  const l = U.settings.lang;
+  setLang(l);
+  await rpc("set_lang", { lang: l });
+  if (prev && prev !== l && S.info) {
+    // offer the Bible in the new language as the main text
+    const swap = { es: ["KJV", "RV1909"], en: ["RV1909", "KJV"] }[l];
+    if (swap && S.bibles[0] === swap[0] && S.info.bibles.some((b) => b.abbr === swap[1])) S.bibles[0] = swap[1];
+    await renderChapter(); selectVerse(S.verse);
+    if (S.drawer) { const d = S.drawer; S.drawer = null; openDrawer(d); }
+  }
+}
+
 function applySettings() {
   const st = U.settings;
   document.documentElement.dataset.theme = st.theme;
@@ -383,6 +399,11 @@ function openBookPicker() {
 }
 
 function shortName(b) {
+  if (getLang() === "es") {
+    const n = b.name_es.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const m = n.match(/^(\d)\s(.+)$/);
+    return m ? m[1] + m[2].slice(0, 3) : n.slice(0, 4);
+  }
   const special = { "Song of Solomon": "Song", Philemon: "Phlm", Philippians: "Phil", Judges: "Judg", Jude: "Jude" };
   if (special[b.name]) return special[b.name];
   const m = b.name.match(/^(\d)\s(.+)$/);
@@ -502,6 +523,7 @@ async function renderCommentary(stale) {
     if (stale()) return;
   }
   const srcLine = (x) => (x.src ? `<div class="comm-srcline">${esc(x.src)}</div>` : "");
+  S.lastComm = results[0] || null;
   const sec = (x) => `<div class="comm-sec${x.focus && filter === "chapter" ? " focus" : ""}" data-start="${x.start}"><h4 data-goto="${x.start}">${esc(x.label)}</h4>${x.html}${srcLine(x)}</div>`;
   let html = "";
   for (const d of results) {
@@ -939,6 +961,7 @@ function renderSettings(body) {
   const st = U.settings;
   const opt = (k, pairs) => `<select data-setting="${k}">${pairs.map(([v, l]) => `<option value="${v}" ${String(st[k]) === String(v) ? "selected" : ""}>${l}</option>`).join("")}</select>`;
   body.innerHTML = `
+    <div class="setting"><label>Language<small>Interface language</small></label>${opt("lang", [["en", "English"], ["es", "Español"]])}</div>
     <div class="setting"><label>Theme</label>${opt("theme", [["light", "Light"], ["sepia", "Sepia"], ["dark", "Dark"]])}</div>
     <div class="setting"><label>Text size<small>Everything: Bible, commentaries, dictionary, lexicon, notes, search</small></label>${opt("fontSize", SIZES.map((n) => [n, n + " px"]))}</div>
     <div class="setting"><label>Study panel size<small>Extra scaling for commentaries &amp; tools</small></label>${opt("studyScale", STUDY_SCALES.map((n) => [n, Math.round(n * 100) + "%"]))}</div>
@@ -949,6 +972,7 @@ function renderSettings(body) {
     <div class="setting"><label>Words of Christ in red</label>${opt("redLetter", [["true", "On"], ["false", "Off"]])}</div>
     <div class="setting"><label>Strong's numbers<small>KJV only</small></label>${opt("strongs", [["off", "Hidden"], ["hover", "On hover"], ["inline", "Always shown"]])}</div>
     <div class="setting" id="sync-section"></div>
+    <div class="setting"><label>Citation style<small>Used by "Copy with citation"</small></label>${opt("citeStyle", [["simple", "Simple"], ["turabian", "Turabian footnote"]])}</div>
     <div class="setting"><label>Your data<small>Notes, highlights, bookmarks</small></label><span style="display:flex;gap:6px"><button class="btn ghost" id="export-user">Export</button><button class="btn ghost" id="import-user">Import</button></span></div>
     <p class="muted" style="font-size:12px">${platform === "desktop" ? "Saved in your app-data folder." : platform === "android" ? "Saved on this phone. Export it to keep a backup or move it to another device." : "Saved in this browser (local storage). Export it to keep a backup or move it to the desktop app."}</p>
     <p class="settings-foot">Rust-Sword v${esc(S.info.version)} · ${{ desktop: "Desktop", android: "Android", web: "Web" }[platform]} · <a href="#" data-drawer-open="about">About</a> · <a href="#" data-external="https://github.com/garridolecca/rust-sword/releases">What's new</a></p>`;
@@ -1000,6 +1024,108 @@ async function checkForUpdate() {
   } catch (e) { console.warn("update check", e); }
 }
 
+// ======================================================================== copy & cite
+async function copyText(text, what) {
+  try { await navigator.clipboard.writeText(text); toast(t(`Copied ${what}`)); }
+  catch { toast(t("Clipboard unavailable")); }
+}
+
+const bibleName = (abbr) => S.info.bibles.find((b) => b.abbr === abbr)?.name || abbr;
+function rangeLabel(a, b) {
+  if (a === b) return refLabel(a);
+  if (bookOf(a) === bookOf(b) && chapOf(a) === chapOf(b)) return `${refLabel(a)}-${verseOf(b)}`;
+  return `${refLabel(a)} – ${refLabel(b)}`;
+}
+
+/** “text” (John 3:16, KJV)  or a Turabian-style note. */
+function citeBible(text, from, to, abbr) {
+  const ref = rangeLabel(from, to);
+  const q = text.trim().replace(/\s+/g, " ");
+  if (U.settings.citeStyle === "turabian") return `“${q}” (${ref} ${abbr}).\n\n${ref} (${bibleName(abbr)}).`;
+  return `“${q}” (${ref}, ${abbr})`;
+}
+
+/** Quote from a commentary, work or dictionary with its source. */
+function citeSource(text, { author, title, section, src, kind }) {
+  const q = text.trim().replace(/\s+/g, " ");
+  const page = src ? src.replace(/^(Cited|Sermon on this text)\s*·\s*/, "") : "";
+  if (U.settings.citeStyle === "turabian") {
+    const on = section ? (kind === "dict" ? `, s.v. “${section}”` : `, on ${section}`) : "";
+    return `“${q}”\n\n${author ? author + ", " : ""}${page || title}${on}.`;
+  }
+  const where = kind === "dict" ? `${title}, “${section}”` : [author, page || title, section].filter(Boolean).join(", ");
+  return `“${q}” (${where})`;
+}
+
+/** What the current selection is in: Bible verses, a commentary section or a dictionary entry. */
+function selectionContext() {
+  const sel = window.getSelection();
+  if (!sel || sel.isCollapsed || !sel.toString().trim()) return null;
+  const node = (n) => (n?.nodeType === 3 ? n.parentElement : n);
+  const a = node(sel.anchorNode), f = node(sel.focusNode);
+  const text = sel.toString();
+  if (a?.closest("#bible-text") && f?.closest("#bible-text")) {
+    const va = a.closest(".verse"), vf = f.closest(".verse");
+    const vs = [va, vf].filter(Boolean).map((e) => +e.dataset.v);
+    if (!vs.length) return null;
+    const cell = va?.closest(".pcell");
+    let abbr = S.bibles[0];
+    if (cell) {
+      const cols = S.chapterData.bibles.length;
+      const idx = [...cell.parentElement.querySelectorAll(".pcell")].indexOf(cell) % cols;
+      abbr = S.chapterData.bibles[idx];
+    }
+    const from = vid(S.book, S.chapter, Math.min(...vs)), to = vid(S.book, S.chapter, Math.max(...vs));
+    return { text, cite: () => citeBible(text.replace(/\b\d{1,3}(?=[A-Z“‘])/g, "").replace(/[GH]\d{1,4}/g, ""), from, to, abbr), label: rangeLabel(from, to) };
+  }
+  const sec = a?.closest(".comm-sec, .outline-item");
+  if (sec && sec.contains(f)) {
+    const d = S.lastComm || {};
+    const section = sec.querySelector("h4, .outline-head b")?.textContent || "";
+    const src = sec.querySelector(".comm-srcline")?.textContent || "";
+    return { text, cite: () => citeSource(text, { author: d.author, title: d.name, section, src }), label: section };
+  }
+  const dict = a?.closest(".dict-entry");
+  if (dict && dict.contains(f)) {
+    const term = dict.querySelector("h2")?.textContent || "";
+    const name = S.info.dictionaries.find((x) => x.abbr === S.dict)?.name || "Bible Dictionary";
+    return { text, cite: () => citeSource(text, { title: name, section: term, kind: "dict" }), label: term };
+  }
+  return null;
+}
+
+function updateSelectionBar() {
+  const bar = $("#sel-bar");
+  const ctx = selectionContext();
+  if (!ctx) { bar.hidden = true; return; }
+  const r = window.getSelection().getRangeAt(0).getBoundingClientRect();
+  bar.hidden = false;
+  const w = bar.offsetWidth || 220;
+  bar.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + "px";
+  bar.style.top = (r.top > 60 ? r.top - 44 : r.bottom + 8) + "px";
+  bar._ctx = ctx;
+}
+
+// ---- read aloud (Web Speech API; voices from the system)
+const speaking = () => !!(window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending));
+function stopSpeaking() { window.speechSynthesis?.cancel(); $$("#bible-text .verse.reading").forEach((e) => e.classList.remove("reading")); }
+function speakFrom(v) {
+  if (!window.speechSynthesis) return toast("Read aloud is not available on this device.");
+  stopSpeaking();
+  const abbr = S.bibles[0];
+  const langCode = S.info.bibles.find((b) => b.abbr === abbr)?.lang === "es" ? "es" : "en";
+  const voice = speechSynthesis.getVoices().find((x) => x.lang.toLowerCase().startsWith(langCode));
+  for (const r of S.chapterData.rows.filter((r) => r.v >= v)) {
+    const u = new SpeechSynthesisUtterance(plainOf(r.texts[0]));
+    u.lang = langCode === "es" ? "es-ES" : "en-US";
+    if (voice) u.voice = voice;
+    u.rate = 0.95;
+    u.onstart = () => { $$("#bible-text .verse.reading").forEach((e) => e.classList.remove("reading")); $$(`#bible-text .verse[data-v="${r.v}"]`).forEach((e) => e.classList.add("reading")); };
+    u.onend = () => { if (r === S.chapterData.rows[S.chapterData.rows.length - 1]) stopSpeaking(); };
+    speechSynthesis.speak(u);
+  }
+}
+
 // ======================================================================== phone layout
 const isPhone = () => matchMedia("(max-width: 860px)").matches;
 function setMobileView(v) {
@@ -1019,6 +1145,8 @@ function openVerseMenu(v, x, y) {
     <button class="mi" data-act="note"><svg><use href="#i-note"/></svg>${U.notes[id]?.text ? "Edit note" : "Add note"}</button>
     <button class="mi" data-act="bookmark"><svg><use href="#i-bookmark"/></svg>${marked ? "Remove bookmark" : "Bookmark"}</button>
     <button class="mi" data-act="copy"><svg><use href="#i-copy"/></svg>Copy verse</button>
+    <button class="mi" data-act="cite"><svg><use href="#i-copy"/></svg>Copy with citation</button>
+    <button class="mi" data-act="speak"><svg><use href="#i-speaker"/></svg>${speaking() ? "Stop reading" : "Read aloud"}</button>
     <button class="mi" data-act="commentary"><svg><use href="#i-panel"/></svg>Commentary on this verse</button>
     <button class="mi" data-act="works"><svg><use href="#i-library"/></svg>Works &amp; sermons on this verse</button>
     <button class="mi" data-act="compare"><svg><use href="#i-library"/></svg>Compare translations</button>
@@ -1035,12 +1163,14 @@ async function verseAction(act, id) {
   switch (act) {
     case "note": S.tab = "notes"; renderStudy(); setTimeout(() => $("#note-text")?.focus(), 50); break;
     case "bookmark": toggleBookmark(id); break;
-    case "copy": {
+    case "copy": case "cite": {
       const row = S.chapterData.rows.find((r) => r.v === v);
-      const text = `${refLabel(id)} (${S.bibles[0]}) ${plainOf(row?.texts[0])}`;
-      try { await navigator.clipboard.writeText(text); status("Copied " + refLabel(id)); } catch { status("Clipboard unavailable"); }
+      const verse = plainOf(row?.texts[0]);
+      const text = act === "cite" ? citeBible(verse, id, id, S.bibles[0]) : verse;
+      await copyText(text, refLabel(id));
       break;
     }
+    case "speak": speaking() ? stopSpeaking() : speakFrom(v); break;
     case "commentary": case "works": S.tab = act; if (isPhone()) setMobileView("study"); else renderStudy(); break;
     case "compare": S.tab = "compare"; if (isPhone()) setMobileView("study"); else renderStudy(); break;
     case "xrefs": S.tab = "xrefs"; renderStudy(); break;
@@ -1306,11 +1436,13 @@ function bindEvents() {
     if (t.dataset.setting) {
       let v = t.value;
       if (t.dataset.setting === "fontSize" || t.dataset.setting === "studyScale") v = +v;
+      const prevLang = U.settings.lang;
       if (t.dataset.setting === "redLetter") v = v === "true";
       U.settings[t.dataset.setting] = v;
       applySettings(); persist();
       if (t.dataset.setting === "layout") renderChapter().then(() => selectVerse(S.verse));
       if (t.dataset.setting === "commFilter") renderStudy();
+      if (t.dataset.setting === "lang") applyLanguage(prevLang);
     }
     if (t.dataset.panel) {
       U.settings[t.dataset.panel] = t.checked;
@@ -1401,6 +1533,16 @@ function bindEvents() {
     }
   });
 
+  // selection toolbar: Copy | Copy with citation
+  document.addEventListener("selectionchange", () => { clearTimeout(updateSelectionBar.t); updateSelectionBar.t = setTimeout(updateSelectionBar, 250); });
+  $("#sel-bar").addEventListener("mousedown", (e) => e.preventDefault()); // keep the selection
+  $("#sel-bar").addEventListener("click", async (e) => {
+    const b = e.target.closest("button"); const ctx = $("#sel-bar")._ctx;
+    if (!b || !ctx) return;
+    await copyText(b.dataset.cp === "cite" ? ctx.cite() : ctx.text.trim(), ctx.label);
+    $("#sel-bar").hidden = true;
+  });
+
   // drag commentary tabs to reorder them
   let dragAbbr = null;
   document.addEventListener("dragstart", (e) => {
@@ -1475,9 +1617,12 @@ async function boot() {
   const saved = await loadUser();
   U = { ...U, ...saved, settings: { ...DEFAULT_SETTINGS, ...(saved.settings || {}) }, plan: { done: {}, ...(saved.plan || {}) } };
   applySettings();
+  setLang(U.settings.lang);
   bindEvents();
   try {
+    await rpc("set_lang", { lang: U.settings.lang });
     S.info = await rpc("info");
+    if (U.settings.lang === "es" && !U.last?.bibles && S.info.bibles.some((b) => b.abbr === "RV1909")) S.bibles = ["RV1909"];
     if ((U.modules || []).length) { await registerModules(); loadCatalog(); /* picks up module updates */ }
     const ver = `v${S.info.version}`;
     $("#status-platform").textContent = `${{ desktop: "Desktop", android: "Android", web: "Web · WebAssembly" }[platform]} · ${ver}`;
