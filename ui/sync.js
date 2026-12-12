@@ -72,14 +72,15 @@ function items(U) {
   if (U.plan?.kind) out.pk = U.plan.kind;
   for (const x of U.sermons || []) out[`sm:${x.id}`] = x;
   for (const x of U.prayers || []) out[`pr:${x.id}`] = x;
-  for (const m of U.modules || []) out[`m:${m.abbr}`] = m;
+  for (const m of U.modules || []) if (!m.local) out[`m:${m.abbr}`] = m;
   for (const [k, v] of Object.entries(U.settings || {})) if (!LOCAL_SETTINGS.includes(k) && v !== undefined) out[`s:${k}`] = v;
   if (U.last?.book) out.pos = { book: U.last.book, chapter: U.last.chapter, verse: U.last.verse, bibles: U.last.bibles };
   return out;
 }
 
 function applyItems(U, it) {
-  U.notes = {}; U.highlights = {}; U.bookmarks = []; U.modules = []; U.sermons = []; U.prayers = [];
+  const localMods = (U.modules || []).filter((m) => m.local);
+  U.notes = {}; U.highlights = {}; U.bookmarks = []; U.modules = [...localMods]; U.sermons = []; U.prayers = [];
   U.plan = { ...(U.plan || {}), done: {} };
   delete U.plan.start; delete U.plan.kind;
   const local = Object.fromEntries(LOCAL_SETTINGS.filter((k) => k in (U.settings || {})).map((k) => [k, U.settings[k]]));

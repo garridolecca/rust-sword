@@ -1,5 +1,6 @@
 import { rpc, platform, loadUser, saveUser, setLoadingHandler, setModuleInfo, fetchModuleFile, dropModuleCache, invokeDesktop, fetchJsonCached } from "./api.js";
 import * as Sync from "./sync.js";
+import { readEsword, toModuleFiles } from "./esword.js";
 import { setLang, t, getLang } from "./i18n.js";
 
 // ======================================================================== state
@@ -495,6 +496,7 @@ async function renderStudy() {
       case "hymns": await renderHymns(stale); break;
       case "topics": await renderTopics(stale); break;
       case "illus": await renderIllustrations(stale); break;
+      case "map": await renderMap(stale); break;
       case "xrefs": {
         const d = await rpc("xrefs", { id, bible: S.bibles[0] });
         if (stale()) return;
@@ -1202,6 +1204,7 @@ function renderLibrary(body) {
       : CATALOG.type === "dictionary" && !counts.dictionary ? '<p class="muted">Downloadable dictionaries are coming soon. Easton\'s Bible Dictionary is built in.</p>'
       : '<p class="muted">Nothing matches.</p>'}</div>
     <div class="res-head">On this device</div>
+    <button class="btn ghost sm" data-import-esword style="margin:4px 0 8px">Import from e-Sword (.cmti, .cmtx, .notx)</button>
     ${platform !== "desktop" && (U.modules || []).length ? `<button class="btn ghost sm" data-keep-all-offline style="margin:4px 0 8px">Keep every installed module offline</button>` : ""}
     <div class="res-type res-type-row"><span>Commentaries (${mine("commentary").length})</span>${(U.modules || []).some((m) => shelfOf(m) === "commentary") ? `<button class="link-btn" data-remove-all="commentary">Remove all</button>` : ""}</div>${mine("commentary").map((c) => card(c, "comm")).join("")}
     <div class="res-type res-type-row"><span>Works &amp; sermons (${mine("works").length})</span>${(U.modules || []).some((m) => shelfOf(m) === "works") ? `<button class="link-btn" data-remove-all="works">Remove all</button>` : ""}</div>${mine("works").map((c) => card(c, "work")).join("") || '<p class="muted" style="font-size:12.5px">None installed yet.</p>'}
@@ -1899,6 +1902,7 @@ function bindEvents() {
     const tgt = e.target.closest("[data-tag]");
     if (tgt) { e.preventDefault(); S.noteTag = S.noteTag === tgt.dataset.tag ? null : tgt.dataset.tag; S.drawer = null; return openDrawer("notes"); }
     if (e.target.closest("[data-export-notes]")) return exportNotesWord();
+    if (e.target.closest("[data-import-esword]")) return importEsword();
     if (e.target.closest("[data-speak-verse]")) { if (READ.on) return stopReading(); return readChapter(S.verse); }
     if (e.target.closest("[data-read-stop]")) return stopReading();
     if (e.target.closest("[data-verse-card]")) return verseCard();
@@ -1942,6 +1946,8 @@ function bindEvents() {
     if (wg) { S.search.scope = wg.dataset.worksGo; return searchWorks(S.search.query, $("#search-results"), wg.dataset.worksGo, true); }
     const ww = e.target.closest("[data-word-works]");
     if (ww) { Object.assign(S.search, { query: ww.dataset.wordWorks, mode: "works" }); openDrawerFresh("search"); return runSearch(); }
+    const mp = e.target.closest("[data-map-place]");
+    if (mp && MAPSTATE.map) { const m = MAPSTATE.markers[mp.dataset.mapPlace]; if (m) { MAPSTATE.map.setView(m.getLatLng(), 9); m.openTooltip(); } return; }
     const tg = e.target.closest("[data-tab-go]");
     if (tg) { e.preventDefault(); S.tab = tg.dataset.tabGo; persist(); return renderStudy(); }
     if (e.target.closest("[data-compare-comms]")) { S.tab = "commentary"; setSel("commentary", "ALL"); U.settings.commSide = true; persist(); return renderStudy(); }
@@ -2655,6 +2661,124 @@ async function keepOffline(abbr, btn) {
   m.offline = true; persist();
   if (btn) btn.textContent = "✓ Offline";
   return true;
+}
+
+// ---- Map & timeline: OpenBible.info places + Theographic dated events
+const ERAS_TL = [[-4004, "Creation"], [-2100, "Patriarchs"], [-1450, "Exodus"], [-1400, "Judges"], [-1050, "Kingdom"], [-930, "Divided kingdom"], [-586, "Exile"], [-538, "Return"], [-400, "Between the Testaments"], [-5, "Christ"], [30, "Church"], [100, ""]];
+let LEAFLET = null;
+function loadLeaflet() {
+  LEAFLET ||= new Promise((res, rej) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.appendChild(css);
+    const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
+    sc.onload = () => res(window.L); sc.onerror = () => { LEAFLET = null; rej(new Error("The map needs an internet connection.")); };
+    document.head.appendChild(sc);
+  });
+  return LEAFLET;
+}
+const yearLabel = (y) => (y < 0 ? `${-y} BC` : `AD ${y}`);
+async function renderMap(stale) {
+  const head = $("#study-head"), body = $("#study-body");
+  const id = vid(S.book, S.chapter, S.verse);
+  head.innerHTML = `<h3>Map &amp; timeline · ${esc(bookName(S.book))} ${S.chapter}</h3>`;
+  body.innerHTML = `<div id="bible-map"></div><div id="map-list" class="muted" style="font-size:12.5px;margin:6px 0 14px">Loading places…</div><div id="timeline"></div>
+    <p class="muted" style="font-size:11.5px;margin-top:12px">Places: OpenBible.info Bible Geocoding Data (CC-BY 4.0). Events and dates: Theographic Bible Metadata (CC-BY-SA 4.0); dates are approximate. Map © OpenStreetMap contributors.</p>`;
+  let places, perVerse = {}, events;
+  try {
+    [places, events] = await Promise.all([dataFile("geo", "places.json"), dataFile("geo", "events.json")]);
+    perVerse = await dataFile("geo", `v-${pad2(S.book)}.json.gz`).catch(() => ({}));
+  } catch (e) { body.innerHTML = `<p class="muted">${esc(e.message)}</p>`; return; }
+  if (stale()) return;
+  // places in this chapter (the selected verse's first)
+  const lo = vid(S.book, S.chapter, 0), hi = vid(S.book, S.chapter, 999);
+  const inCh = new Map();
+  for (const [k, ids] of Object.entries(perVerse)) if (+k > lo && +k < hi) for (const p of ids) if (!inCh.has(p)) inCh.set(p, +k);
+  const here = new Set(perVerse[id] || []);
+  const list = [...inCh.entries()].map(([p, v]) => ({ p, v, d: places[p] })).filter((x) => x.d);
+  $("#map-list").innerHTML = list.length
+    ? list.sort((a, b) => (here.has(b.p) - here.has(a.p)) || a.v - b.v).map((x) => `<button class="map-chip${here.has(x.p) ? " on" : ""}" data-map-place="${esc(x.p)}">${esc(x.d[0])} <small>${esc(refLabel(x.v).split(" ").pop())}</small></button>`).join(" ")
+    : `No places are named in ${esc(bookName(S.book))} ${S.chapter}.`;
+  if (list.length) {
+    try {
+      const L = await loadLeaflet();
+      if (stale()) return;
+      const map = L.map("bible-map", { scrollWheelZoom: false, attributionControl: true });
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 12, attribution: "© OpenStreetMap" }).addTo(map);
+      const pts = [];
+      MAPSTATE.markers = {};
+      for (const x of list) {
+        const [name, lon, lat] = x.d;
+        const m = L.circleMarker([lat, lon], { radius: here.has(x.p) ? 9 : 6, color: here.has(x.p) ? "#d97706" : "#2563eb", weight: 2, fillOpacity: 0.6 })
+          .addTo(map).bindTooltip(name, { permanent: list.length <= 8 || here.has(x.p), direction: "top" });
+        m.on("click", () => go(bookOf(x.v), chapOf(x.v), verseOf(x.v)));
+        MAPSTATE.markers[x.p] = m;
+        pts.push([lat, lon]);
+      }
+      if (pts.length === 1) map.setView(pts[0], 8); else map.fitBounds(pts, { padding: [24, 24], maxZoom: 9 });
+      MAPSTATE.map = map;
+    } catch (e) { $("#bible-map").innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+  } else $("#bible-map").remove();
+  // timeline: date this chapter from the nearest dated event in the same book
+  const inBook = events.filter((e) => bookOf(e[2]) === S.book);
+  let near = null;
+  for (const e of inBook) if (e[2] <= hi) near = e;
+  near ||= inBook[0];
+  const y = near ? near[0] : null;
+  const span = [-4004, 100], pos = (yr) => ((Math.max(span[0], Math.min(span[1], yr)) - span[0]) / (span[1] - span[0])) * 100;
+  const around = y == null ? [] : events.filter((e) => Math.abs(e[0] - y) <= (y < -1000 ? 120 : 40)).slice(0, 14);
+  $("#timeline").innerHTML = `<div class="tl-title">${y == null ? "No dated events in this book" : `Around ${esc(yearLabel(y))}`}</div>
+    <div class="tl-strip">${ERAS_TL.slice(0, -1).map(([yr, name], i) => `<div class="tl-era" style="left:${pos(yr)}%;width:${pos(ERAS_TL[i + 1][0]) - pos(yr)}%" title="${esc(name)}: ${esc(yearLabel(yr))}"><span>${esc(name)}</span></div>`).join("")}
+      ${y == null ? "" : `<div class="tl-mark" style="left:${pos(y)}%"></div>`}</div>
+    ${around.map((e) => `<button class="xref${e[2] >= lo && e[2] <= hi ? " tl-here" : ""}" data-goto="${e[2]}"><b>${esc(yearLabel(e[0]))} · ${esc(e[1])}</b><span>${esc(refLabel(e[2]))}</span></button>`).join("")}`;
+}
+const MAPSTATE = { map: null, markers: {} };
+
+// ---- import e-Sword commentaries and notes
+function importEsword() {
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = ".cmti,.cmtx,.notx,.cmt,.not"; inp.multiple = true;
+  inp.onchange = async () => {
+    for (const f of inp.files) {
+      try {
+        toast(`Reading ${f.name}…`);
+        const d = await readEsword(f);
+        if (d.kind === "notes") {
+          let n = 0;
+          for (const [id, text] of d.notes) {
+            const cur = U.notes[id]?.text;
+            if (cur?.includes(text)) continue;
+            U.notes[id] = { text: cur ? `${cur}
+
+${text}` : text, updated: Date.now() }; n++;
+          }
+          persist(); await renderChapter(); selectVerse(S.verse);
+          toast(`Imported ${n} notes from ${f.name}.`);
+          continue;
+        }
+        const abbr = "esword-" + (d.abbr || d.title).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+        if ((U.modules || []).some((m) => m.abbr === abbr)) await removeModule(abbr, { quiet: true });
+        const files = toModuleFiles(d.sections, `${d.title} (e-Sword)`);
+        const base = `https://local.rust-sword/${abbr}`;
+        let size = 0;
+        const store = platform === "desktop" ? null : await caches.open("rust-sword-modules-v1");
+        const texts = Object.entries(files).map(([b, data]) => [`${pad2(b)}.json`, JSON.stringify(data)]);
+        size = texts.reduce((a, [, t]) => a + t.length, 0);
+        const mod = { abbr, name: d.title, short: (d.abbr || d.title).slice(0, 18), author: "", kind: "verse", era: "Other", books: Object.keys(files).map(Number).sort((a, b) => a - b),
+          base, gz: false, size, version: 1, local: true, titles: [d.title] };
+        for (const [name, text] of texts) {
+          if (platform === "desktop") await invokeDesktop("module_save", { id: abbr, name, data: text });
+          else await store.put(`${base}/${name}?v=${encodeURIComponent(stampOf(mod))}`, new Response(text, { headers: { "Content-Type": "application/json" } }));
+        }
+        U.modules = [...(U.modules || []), mod];
+        persist();
+        await registerModules();
+        toast(`Imported ${d.title}: ${d.sections.length} comments on ${mod.books.length} books.`, { label: "Open", run: () => { S.tab = "commentary"; setSel("commentary", abbr); renderStudy(); } });
+      } catch (e) {
+        toast(`${f.name}: ${e.message}`);
+      }
+    }
+    if (S.drawer === "library") renderLibrary($("#drawer-body"));
+  };
+  inp.click();
 }
 
 // ---- notes to Word

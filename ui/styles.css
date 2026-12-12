@@ -623,3 +623,16 @@ html.standalone .statusbar { padding-bottom: env(safe-area-inset-bottom, 0px); h
 .sermon-add, .sermon-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
 .prayer input[type=checkbox] { margin-top: 4px; }
 .prayer.answered p { text-decoration: line-through; color: var(--text-3); }
+
+/* ---- map & timeline */
+#bible-map { height: 300px; border-radius: 10px; border: 1px solid var(--border); z-index: 0; }
+.map-chip { border: 1px solid var(--border); border-radius: 999px; padding: 2px 9px; margin: 2px 0; font-size: 12px; background: var(--panel); color: var(--text); }
+.map-chip.on { border-color: #d97706; color: #b45309; font-weight: 600; }
+.map-chip small { color: var(--text-3); }
+.tl-title { font-weight: 600; margin: 6px 0; }
+.tl-strip { position: relative; height: 34px; background: var(--panel-2); border-radius: 6px; margin-bottom: 10px; overflow: hidden; }
+.tl-era { position: absolute; top: 0; bottom: 0; border-right: 1px solid var(--border); font-size: 10px; color: var(--text-3); overflow: hidden; }
+.tl-era span { position: absolute; left: 3px; top: 3px; white-space: nowrap; }
+.tl-era:nth-child(odd) { background: rgba(127, 127, 127, .07); }
+.tl-mark { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: #d97706; box-shadow: 0 0 0 2px rgba(217, 119, 6, .25); }
+.xref.tl-here b { color: #b45309; }
