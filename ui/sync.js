@@ -2,8 +2,8 @@
 // and installed modules (desktop and Android).
 //
 // Every syncable item has a key ("n:43003016" = note, "h:…" highlight,
-// "b:…" bookmark, "p:12" plan day, "m:owen-works" module, "s" settings,
-// "ps" plan start). `track()` stamps each key when its value changes and
+// "b:…" bookmark, "p:12" plan day, "m:owen-works" module, "s:theme" one
+// setting each, "ps" plan start, "pos" reading position). `track()` stamps each key when its value changes and
 // records a tombstone when it disappears, so two devices merge item by item:
 // the newer change wins, deletions included.
 import { GOOGLE } from "./config.js";
@@ -11,7 +11,9 @@ import { GOOGLE } from "./config.js";
 const FILE = "rust-sword-sync.json";
 const SCOPE = "openid email https://www.googleapis.com/auth/drive.appdata";
 // settings that belong to one device (screen size, panes) are not synced
-const LOCAL_SETTINGS = ["fontSize", "studyWidth", "showBible", "showStudy", "skipVersion"];
+const LOCAL_SETTINGS = ["fontSize", "studyWidth", "showBible", "showStudy", "skipVersion", "layout", "welcomeSeen"];
+const BACKUP_PREFIX = "rust-sword-backup-";
+const KEEP_BACKUPS = 14;
 
 const tauri = () => window.__TAURI__;
 const isWeb = () => !tauri();
@@ -68,9 +70,8 @@ function items(U) {
   for (const [d, t] of Object.entries(U.plan?.done || {})) out[`p:${d}`] = t;
   if (U.plan?.start) out.ps = U.plan.start;
   for (const m of U.modules || []) out[`m:${m.abbr}`] = m;
-  const s = { ...(U.settings || {}) };
-  for (const k of LOCAL_SETTINGS) delete s[k];
-  out.s = s;
+  for (const [k, v] of Object.entries(U.settings || {})) if (!LOCAL_SETTINGS.includes(k) && v !== undefined) out[`s:${k}`] = v;
+  if (U.last?.book) out.pos = { book: U.last.book, chapter: U.last.chapter, verse: U.last.verse, bibles: U.last.bibles };
   return out;
 }
 
@@ -79,9 +80,13 @@ function applyItems(U, it) {
   U.plan = { ...(U.plan || {}), done: {} };
   delete U.plan.start;
   const local = Object.fromEntries(LOCAL_SETTINGS.filter((k) => k in (U.settings || {})).map((k) => [k, U.settings[k]]));
+  // settings: an older all-in-one "s" first, then one key per setting, then this device's own
+  const synced = Object.fromEntries(Object.entries(it).filter(([k]) => k.startsWith("s:")).map(([k, v]) => [k.slice(2), v]));
+  U.settings = { ...(it.s || {}), ...synced, ...local };
   for (const [k, v] of Object.entries(it)) {
     const [kind, id] = [k.slice(0, k.indexOf(":") >>> 0), k.slice(k.indexOf(":") + 1)];
-    if (k === "s") U.settings = { ...U.settings, ...v, ...local };
+    if (k === "s" || kind === "s") continue;
+    else if (k === "pos") U.last = { ...(U.last || {}), ...v };
     else if (k === "ps") U.plan.start = v;
     else if (kind === "n") U.notes[id] = { text: v.text, updated: Date.now() };
     else if (kind === "h") U.highlights[id] = v;
@@ -269,16 +274,51 @@ async function upload(id, data) {
   return (await res.json()).id;
 }
 
+/** What a set of items holds, for "Restored: 12 notes, …" messages. */
+export function summarize(it) {
+  const n = { notes: 0, highlights: 0, bookmarks: 0, modules: 0, settings: 0, plan: 0 };
+  for (const k of Object.keys(it || {})) {
+    const kind = k.split(":")[0];
+    if (kind === "n") n.notes++; else if (kind === "h") n.highlights++; else if (kind === "b") n.bookmarks++;
+    else if (kind === "m") n.modules++; else if (kind === "s") n.settings++; else if (kind === "p") n.plan++;
+  }
+  return n;
+}
+
+/** Merge for a device that is (re)connecting: what is in Drive wins over this
+ *  device's copies, and anything only this device has is kept and uploaded. */
+function restoreMerge(local, remote) {
+  const l = { ...local, items: { ...local.items }, ts: { ...local.ts }, dead: {} };
+  for (const k of Object.keys(remote.items)) if (k in l.ts) l.ts[k] = 0;
+  for (const k of Object.keys(remote.dead)) delete l.ts[k], delete l.items[k];
+  return merge(l, remote);
+}
+
+/** Older files kept all settings in one "s" item: split it into one item per
+ *  setting (same timestamp) so it merges like everything else. */
+function retireSettingsBlob(m) {
+  if (!m?.items?.s) return m;
+  const out = { ...m, items: { ...m.items }, ts: { ...m.ts }, dead: { ...m.dead } };
+  for (const [k, v] of Object.entries(out.items.s)) {
+    if (LOCAL_SETTINGS.includes(k) || `s:${k}` in out.items) continue;
+    out.items[`s:${k}`] = v; out.ts[`s:${k}`] = out.ts.s || 1;
+  }
+  out.dead.s = Math.max(out.ts.s || 0, 1); delete out.items.s; delete out.ts.s;
+  return out;
+}
+
 /**
- * Pull, merge and push. Returns { changedLocal } so the app can re-render.
+ * Pull, merge and push. Returns { changedLocal, restored } so the app can re-render.
  * `U` is mutated in place when the merge brings in remote changes.
+ * restore: true on the first sync after connecting (Drive wins).
  */
-export async function syncNow(U) {
+export async function syncNow(U, { restore = false } = {}) {
   const local = snapshot(U);
   const file = await findFile();
   let remote = null;
   if (file) remote = await (await drive(`/drive/v3/files/${file.id}?alt=media`)).json().catch(() => null);
-  const merged = remote ? merge(local, remote) : local;
+  if (remote) remote = retireSettingsBlob(remote);
+  const merged = remote ? (restore ? restoreMerge(local, remote) : merge(local, remote)) : local;
   const changedLocal = enc(merged.items) !== enc(local.items);
   if (changedLocal) {
     applyItems(U, merged.items);
@@ -287,8 +327,53 @@ export async function syncNow(U) {
     U.sync.ts = merged.ts; U.sync.dead = merged.dead;
   }
   if (!remote || enc(remote.items) !== enc(merged.items) || enc(remote.dead) !== enc(merged.dead)) {
+    if (remote) await backupOnce(remote).catch((e) => console.warn("backup", e));
     await upload(file?.id, { ...merged, updated: new Date().toISOString() });
   }
-  return { changedLocal };
+  return { changedLocal, restored: restore && remote ? summarize(remote.items) : null };
 }
-export const _test = { merge, snapshot, applyItems, items };
+
+// ------------------------------------------------------------------ daily backups
+// Before Drive's copy is changed, the previous version is kept once a day
+// (the last 14 days), so a mistaken deletion on any device can be undone.
+async function listBackups() {
+  const q = encodeURIComponent(`name contains '${BACKUP_PREFIX}'`);
+  const res = await drive(`/drive/v3/files?spaces=appDataFolder&q=${q}&fields=files(id,name,size)&pageSize=100`);
+  return ((await res.json()).files || []).sort((a, b) => b.name.localeCompare(a.name));
+}
+
+async function backupOnce(remote) {
+  const name = `${BACKUP_PREFIX}${new Date().toISOString().slice(0, 10)}.json`;
+  const list = await listBackups();
+  if (list.some((f) => f.name === name)) return;
+  const boundary = "rs" + randomString(12);
+  const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: ["appDataFolder"] })}\r\n` +
+    `--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(remote)}\r\n--${boundary}--`;
+  await drive("/upload/drive/v3/files?uploadType=multipart&fields=id", { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body });
+  for (const old of list.slice(KEEP_BACKUPS - 1)) await drive(`/drive/v3/files/${old.id}`, { method: "DELETE" }).catch(() => {});
+}
+
+/** Backups in Drive, newest first: [{ id, date }]. */
+export async function backups() {
+  return (await listBackups()).map((f) => ({ id: f.id, date: f.name.slice(BACKUP_PREFIX.length, -5) }));
+}
+
+/** Replace everything with a backup, on this device and in Drive (other devices follow). */
+export async function restoreBackup(U, id) {
+  const data = retireSettingsBlob(await (await drive(`/drive/v3/files/${id}?alt=media`)).json());
+  const file = await findFile();
+  if (file) {
+    const cur = await (await drive(`/drive/v3/files/${file.id}?alt=media`)).json().catch(() => null);
+    if (cur) await backupOnce(cur).catch(() => {});
+  }
+  // newest stamps so the restored state wins on every device
+  const now = Date.now(), cur = snapshot(U);
+  const ts = Object.fromEntries(Object.keys(data.items).map((k) => [k, now]));
+  const dead = Object.fromEntries(Object.keys(cur.items).filter((k) => !(k in data.items)).map((k) => [k, now]));
+  const out = { version: 1, items: data.items, ts, dead };
+  applyItems(U, out.items);
+  U.sync = { ts, dead, last: Object.fromEntries(Object.entries(items(U)).map(([k, v]) => [k, enc(v)])) };
+  await upload(file?.id, { ...out, updated: new Date().toISOString() });
+  return summarize(out.items);
+}
+export const _test = { merge, snapshot, applyItems, items, restoreMerge, retireSettingsBlob };

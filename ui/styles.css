@@ -526,3 +526,6 @@ html.standalone .statusbar { padding-bottom: env(safe-area-inset-bottom, 0px); h
 .res-type-row { display: flex; justify-content: space-between; align-items: baseline; }
 .link-btn { color: var(--accent-text); font-size: 11.5px; font-weight: 600; text-transform: none; letter-spacing: 0; }
 .link-btn:hover { text-decoration: underline; }
+
+.backup-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 13px; border-bottom: 1px solid var(--border); }
+#sync-backups { margin-top: 8px; }

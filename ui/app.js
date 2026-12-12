@@ -69,18 +69,20 @@ function setSyncState(state, error = "") {
   if (S.drawer === "settings") renderSyncSection();
 }
 
-async function runSync() {
+async function runSync({ restore = false } = {}) {
   if (!SYNC.account) return;
   if (SYNC.running) return SYNC.running;
   if (!navigator.onLine) return setSyncState("offline");
   setSyncState("syncing");
   SYNC.running = (async () => {
     try {
-      const { changedLocal } = await Sync.syncNow(U);
+      const { changedLocal, restored } = await Sync.syncNow(U, { restore });
       saveUser(U);
       SYNC.last = Date.now();
       setSyncState("ok");
-      if (changedLocal) await applyRemoteChanges();
+      if (restored) { await applyRemoteChanges({ quiet: true, moveTo: true }); toast(restoredMessage(restored)); }
+      else if (restore) toast("Connected. Your notes and settings are now backed up to Google Drive.");
+      else if (changedLocal) await applyRemoteChanges();
     } catch (e) {
       if (e.needsClick) { setSyncState("auth"); return; }
       console.warn("sync", e);
@@ -92,23 +94,74 @@ async function runSync() {
   return SYNC.running;
 }
 
-/** Another device changed something: refresh what is on screen. */
-async function applyRemoteChanges() {
-  applySettings();
-  await registerModules();
-  await renderChapter();
-  selectVerse(S.verse);
-  if (S.drawer && S.drawer !== "search") openDrawer(S.drawer), openDrawer(S.drawer);
-  toast("Updated from your other devices.");
+function restoredMessage(n) {
+  const parts = [[n.notes, "note"], [n.highlights, "highlight"], [n.bookmarks, "bookmark"], [n.modules, "module"]]
+    .filter(([c]) => c).map(([c, w]) => `${c} ${w}${c === 1 ? "" : "s"}`);
+  if (n.settings) parts.push("your settings");
+  return parts.length ? `Restored from Google Drive: ${parts.join(", ")}.` : "Connected. Nothing was saved in Google Drive yet; your data is backed up from now on.";
 }
 
-async function initSync() {
+/** Another device changed something (or a restore): refresh what is on screen. */
+async function applyRemoteChanges({ quiet = false, moveTo = false } = {}) {
+  applySettings();
+  await applyLanguage();
+  await registerModules();
+  if (moveTo && U.last?.book) {
+    const bibles = (U.last.bibles || []).filter((b) => S.info.bibles.some((x) => x.abbr === b));
+    if (bibles.length) S.bibles = bibles;
+    await go(U.last.book, U.last.chapter || 1, U.last.verse || 1);
+  } else {
+    await renderChapter();
+    selectVerse(S.verse);
+  }
+  if (S.drawer && S.drawer !== "search") openDrawer(S.drawer), openDrawer(S.drawer);
+  if (!quiet) toast("Updated from your other devices.");
+}
+
+/** First launch on a device with nothing saved: offer to bring everything back. */
+function offerRestore() {
+  if (!Sync.syncConfigured() || SYNC.account || U.settings.welcomeSeen) return;
+  const empty = !Object.keys(U.notes || {}).length && !Object.keys(U.highlights || {}).length && !(U.bookmarks || []).length && !(U.modules || []).length;
+  U.settings.welcomeSeen = true; persist();
+  if (!empty) return;
+  toast("Already use Rust-Sword? Connect Google Drive to bring back your notes, highlights, modules and settings.", { label: "Restore", run: () => syncAction("connect") });
+}
+
+async function showBackups() {
+  const el = $("#sync-backups");
+  if (!el) return;
+  el.innerHTML = `<small class="muted">Loading backups…</small>`;
+  try {
+    const list = await Sync.backups();
+    el.innerHTML = list.length
+      ? `<small class="muted">Daily copies of your Drive data (last 14 days). Restoring replaces notes, highlights, bookmarks, modules and settings on all your devices.</small>` +
+        list.map((b) => `<div class="backup-row"><span>${esc(new Date(b.date + "T12:00").toLocaleDateString())}</span><button class="link-btn" data-restore-backup="${esc(b.id)}" data-date="${esc(b.date)}">Restore</button></div>`).join("")
+      : `<small class="muted">No backups yet. A copy is kept each day your data changes.</small>`;
+  } catch (e) {
+    el.innerHTML = `<small class="muted">${esc(e.needsClick ? "Click Sync now first, then try again." : e.message)}</small>`;
+  }
+}
+
+async function restoreBackup(id) {
+  try {
+    const n = await Sync.restoreBackup(U, id);
+    saveUser(U);
+    await applyRemoteChanges({ quiet: true });
+    toast(restoredMessage(n).replace("from Google Drive", "from the backup"));
+  } catch (e) {
+    toast(`Could not restore: ${e.needsClick ? "click Sync now first" : e.message}`);
+  }
+}
+
+async function initSync({ restore = false } = {}) {
   if (!Sync.syncSupported()) return;
   Sync.preloadWeb();
   SYNC.account = await Sync.account();
   setSyncState(SYNC.account ? "ok" : "off");
-  if (!SYNC.account) return;
-  runSync();
+  if (!SYNC.account) return setTimeout(offerRestore, 2500);
+  runSync({ restore });
+  if (initSync.listening) return;
+  initSync.listening = true;
   addEventListener("focus", () => syncSoon(800));
   document.addEventListener("visibilitychange", () => { if (!document.hidden) syncSoon(800); });
   addEventListener("online", () => syncSoon(500));
@@ -134,7 +187,8 @@ function renderSyncSection() {
   }
   const when = SYNC.last ? new Date(SYNC.last).toLocaleString() : "not yet";
   el.innerHTML = `<label>Google Drive sync<small>Connected${SYNC.account.email ? " as " + esc(SYNC.account.email) : ""} · last synced ${esc(when)}${SYNC.state === "error" ? " · <b>" + esc(SYNC.error) + "</b>" : ""}${platform === "web" ? "<br>In the browser, Google asks you to click the cloud icon to sync again after about an hour." : ""}</small></label>
-    <span style="display:flex;gap:6px"><button class="btn ghost" data-sync="now">${SYNC.state === "syncing" ? "Syncing…" : "Sync now"}</button><button class="btn ghost" data-sync="disconnect">Disconnect</button></span>`;
+    <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost" data-sync="now">${SYNC.state === "syncing" ? "Syncing…" : "Sync now"}</button><button class="btn ghost" data-sync="backups">Backups</button><button class="btn ghost" data-sync="disconnect">Disconnect</button></span>
+    <div id="sync-backups"></div>`;
 }
 
 async function syncAction(what) {
@@ -142,6 +196,7 @@ async function syncAction(what) {
     if (SYNC.state === "auth") { try { await Sync.reauth(); } catch (e) { return toast(e.message); } }
     return runSync();
   }
+  if (what === "backups") return showBackups();
   if (what === "disconnect") {
     await Sync.disconnect();
     SYNC.account = null; setSyncState("off");
@@ -153,8 +208,8 @@ async function syncAction(what) {
       toast("Sign in with Google in your browser, then come back here.");
       const a = await Sync.connect(openExternal);
       SYNC.account = { email: a.email };
-      toast(`Connected${a.email ? " as " + a.email : ""}. Syncing…`);
-      await initSync();
+      toast(`Connected${a.email ? " as " + a.email : ""}. Restoring from Google Drive…`);
+      await initSync({ restore: true });
     } catch (e) {
       setSyncState("off");
       toast(`Could not connect: ${e.message}`);
@@ -181,7 +236,7 @@ function toast(msg, action) {
   if (action) el.querySelector("button").onclick = () => { el.remove(); action.run(); };
   document.body.appendChild(el);
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => el.remove(), 5000);
+  toast.t = setTimeout(() => el.remove(), action ? 12000 : 5000);
 }
 
 function showModuleTab(abbr) {
@@ -1750,6 +1805,11 @@ function bindEvents() {
     const dop = e.target.closest("[data-drawer-open]");
     if (dop) { e.preventDefault(); S.drawer = null; return openDrawer(dop.dataset.drawerOpen); }
     if (e.target.closest("[data-check-update]")) { toast("Checking for updates…"); return checkForUpdate({ manual: true }); }
+    const rb = e.target.closest("[data-restore-backup]");
+    if (rb) {
+      const d = new Date(rb.dataset.date + "T12:00").toLocaleDateString();
+      return toast(`Replace your current notes and settings on all devices with the backup from ${d}?`, { label: "Restore", run: () => restoreBackup(rb.dataset.restoreBackup) });
+    }
     const sy = e.target.closest("[data-sync]");
     if (sy) { e.preventDefault(); return syncAction(sy.dataset.sync); }
     if (e.target.closest("#sync-btn")) {

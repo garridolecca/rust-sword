@@ -127,7 +127,9 @@ const ES = {
 
 // phrases with variable parts
 const ES_PATTERNS = [
-  [/^Copied (.+)$/, "Copiado: $1"], [/^Remove (.+)\?$/, "¿Quitar $1?"], [/^Removed (\d+) modules\.$/, "$1 módulos quitados."],
+  [/^Copied (.+)$/, "Copiado: $1"],
+  [/^Restored from (Google Drive|the backup): (.+)\.$/, (m, w, list) => `Restaurado desde ${w === "Google Drive" ? "Google Drive" : "la copia"}: ${list.replace(/\bnotes?\b/g, "notas").replace(/\bhighlights?\b/g, "resaltados").replace(/\bbookmarks?\b/g, "marcadores").replace(/\bmodules?\b/g, "módulos").replace("your settings", "tu configuración").replace(/, /g, ", ")}.`],
+  [/^Replace your current notes and settings on all devices with the backup from (.+)\?$/, "¿Reemplazar tus notas y configuración en todos tus dispositivos con la copia del $1?"], [/^Remove (.+)\?$/, "¿Quitar $1?"], [/^Removed (\d+) modules\.$/, "$1 módulos quitados."],
   [/^Remove all (\d+) installed (commentaries|works)\?$/, (m, n, k) => `¿Quitar los ${n} ${k === "works" ? "obras" : "comentarios"} instalados?`], [/^Rust-Sword (\S+) is up to date\.$/, "Rust-Sword $1 está al día."],
   [/^Updating to Rust-Sword (\S+)…$/, "Actualizando a Rust-Sword $1…"], [/^Update failed: (.+)$/, "Error al actualizar: $1"],
   [/^Could not check for updates: (.+)$/, "No se pudo buscar actualizaciones: $1"], [/^More \((\d+)\)$/, "Más ($1)"], [/^Install all (\d+)$/, "Instalar todos ($1)"],
