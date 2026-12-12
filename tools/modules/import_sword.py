@@ -36,6 +36,14 @@ SWORD_MODULES = {
     "Wesley": ("wesley-notes", "John Wesley's Notes on the Bible", "Wesley", "John Wesley", 1765, "18th century"),
     "Clarke": ("clarke", "Adam Clarke's Commentary on the Bible", "Clarke", "Adam Clarke", 1831, "19th century"),
     "KD": ("keil-delitzsch", "Keil & Delitzsch, Commentary on the Old Testament", "Keil-Delitzsch", "C. F. Keil & F. Delitzsch", 1866, "19th century"),
+    "Barnes": ("barnes-notes", "Albert Barnes, Notes on the New Testament", "Barnes", "Albert Barnes", 1834, "19th century"),
+    "JFB": ("jfb", "Jamieson, Fausset & Brown, Commentary Critical and Explanatory on the Whole Bible", "JFB", "R. Jamieson, A. R. Fausset & D. Brown", 1871, "19th century"),
+    "Geneva": ("geneva-notes", "Geneva Bible notes (1599)", "Geneva notes", "Beza, Tomson, Junius and the Geneva translators", 1599, "Reformers"),
+    "Scofield": ("scofield", "Scofield Reference Notes (1917)", "Scofield", "C. I. Scofield", 1917, "20th century"),
+    "PNT": ("peoples-nt", "The People's New Testament with Notes", "People's NT", "B. W. Johnson", 1891, "19th century"),
+    "Abbott": ("abbott-nt", "Abbott's Illustrated New Testament", "Abbott", "Lyman Abbott", 1878, "19th century"),
+    "Luther": ("luther-passages", "Luther's Commentary on Selected Bible Passages", "Luther", "Martin Luther", 1535, "Reformers"),
+    "Family": ("family-notes", "Family Bible Notes (American Tract Society)", "Family Bible", "Justin Edwards", 1851, "19th century"),
     "Catena": ("catena-aurea", "Catena Aurea: the Gospels from the Church Fathers (Thomas Aquinas)", "Catena Aurea", "Thomas Aquinas (compiler)", 1264, "Church Fathers & Medieval"),
 }
 
@@ -91,7 +99,8 @@ def to_html(t, source):
 def import_module(name, counts):
     mid, title, short, author, year, era = SWORD_MODULES[name]
     path, drv, source, lic = fetch(name)
-    if "Public Domain" not in lic:
+    PD_BY_AGE = {"Geneva", "Family"}
+    if "Public Domain" not in lic and name not in PD_BY_AGE:
         print(f"{name}: skipped (license: {lic})")
         return None
     wide = drv.endswith("4")
