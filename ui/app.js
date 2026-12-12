@@ -1938,6 +1938,8 @@ function bindEvents() {
     // prayer list
     const pd = e.target.closest("[data-pray-del]");
     if (pd) { U.prayers = U.prayers.filter((x) => x.id !== pd.dataset.prayDel); persist(); return renderPrayer($("#drawer-body")); }
+    const wg = e.target.closest("[data-works-go]");
+    if (wg) { S.search.scope = wg.dataset.worksGo; return searchWorks(S.search.query, $("#search-results"), wg.dataset.worksGo, true); }
     const ww = e.target.closest("[data-word-works]");
     if (ww) { Object.assign(S.search, { query: ww.dataset.wordWorks, mode: "works" }); openDrawerFresh("search"); return runSearch(); }
     const tg = e.target.closest("[data-tab-go]");
@@ -2671,7 +2673,16 @@ async function exportNotesWord() {
 }
 
 // ---- search inside installed commentaries and works
-async function searchWorks(query, out) {
+async function searchWorks(query, out, scope = S.search.scope, confirmed = false) {
+  const inScope = (b) => scope === "ot" ? b < 40 : scope === "nt" ? b >= 40 : scope?.startsWith("book:") ? b === +scope.slice(5) : true;
+  if (!confirmed && platform !== "desktop" && !String(scope).startsWith("book:")) {
+    const mb = (U.modules || []).reduce((a, m) => a + (m.offline ? 0 : (m.size || 0) * m.books.filter(inScope).length / Math.max(1, m.books.length)), 0) / 1e6;
+    if (mb > 25) {
+      out.innerHTML = `<p class="muted">Searching every installed commentary over ${scope === "all" ? "the whole Bible" : scope === "ot" ? "the Old Testament" : "the New Testament"} downloads about ${Math.round(mb)} MB the first time (then it is kept on this device).</p>
+        <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-works-go="book:${S.book}">Search ${esc(bookName(S.book))} only</button><button class="btn ghost" data-works-go="${esc(scope)}">Download and search all</button></div>`;
+      return;
+    }
+  }
   const words = query.toLowerCase().replace(/["“”]/g, "").split(/\s+/).filter(Boolean);
   const phrase = /^".+"$|^“.+”$/.test(query.trim()) ? query.trim().slice(1, -1).toLowerCase() : null;
   const mods = U.modules || [];
@@ -2680,7 +2691,7 @@ async function searchWorks(query, out) {
   const token = (searchWorks.token = (searchWorks.token || 0) + 1);
   let scanned = 0;
   for (const m of mods) {
-    for (const b of m.books) {
+    for (const b of m.books.filter(inScope)) {
       if (token !== searchWorks.token) return;
       let d;
       try { d = JSON.parse(await fetchModuleFile(m.abbr, `${pad2(b)}.json`)); } catch { continue; }
@@ -2727,14 +2738,52 @@ function semanticReady() {
   SEM.ready.catch(() => { SEM.ready = null; });
   return SEM.ready;
 }
+// keyword side of the hybrid: BM25 over WEB + KJV + RV1909 (so Spanish words match too)
+const STOP = new Set(("a an the of and or to in on for is are be i me my you your he his him she her we our us it its that this these those with as at by from will not no do does did shall " +
+  "el la los las un una de del y o en por para con que se su sus mi me te tu es no lo le al como más pero ya").split(" "));
+const bmTokens = (t) => (t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").match(/[a-zñ]+/g) || []).filter((w) => w.length > 1 && !STOP.has(w));
+async function keywordIndex(ids) {
+  SEM.bm ||= (async () => {
+    const texts = ids.map(() => "");
+    for (const b of ["WEB", "KJV", "RV1909"]) {
+      if (!S.info.bibles.some((x) => x.abbr === b)) continue;
+      for (let i = 0; i < ids.length; i += 4000) {
+        const vs = await rpc("verses", { bible: b, refs: ids.slice(i, i + 4000) });
+        vs.forEach((v, k) => { texts[i + k] += " " + (v?.text || ""); });
+      }
+    }
+    const inv = new Map(), len = new Uint16Array(ids.length);
+    texts.forEach((t, i) => {
+      const tk = bmTokens(t); len[i] = tk.length;
+      const c = new Map(); for (const w of tk) c.set(w, (c.get(w) || 0) + 1);
+      for (const [w, n] of c) { let l = inv.get(w); if (!l) inv.set(w, (l = [])); l.push(i, n); }
+    });
+    return { inv, len, avg: len.reduce((a, b) => a + b, 0) / ids.length };
+  })();
+  return SEM.bm;
+}
+async function bm25(query, ids) {
+  const { inv, len, avg } = await keywordIndex(ids);
+  const N = ids.length, sc = new Map();
+  for (const w of new Set(bmTokens(query))) {
+    const l = inv.get(w); if (!l) continue;
+    const df = l.length / 2, idf = Math.log(1 + (N - df + 0.5) / (df + 0.5));
+    for (let k = 0; k < l.length; k += 2) { const i = l[k], c = l[k + 1]; sc.set(i, (sc.get(i) || 0) + idf * (c * 2.2) / (c + 1.2 * (0.25 + 0.75 * len[i] / avg))); }
+  }
+  return [...sc.keys()].sort((a, b) => sc.get(b) - sc.get(a)).slice(0, 500);
+}
 async function searchMeaning(query, scope) {
   const s = await semanticReady();
   const q = (await s.pipe(s.prefix + query, { pooling: "mean", normalize: true })).data;
   const n = s.ids.length, D = s.dims, scores = new Float32Array(n);
   for (let i = 0; i < n; i++) { let acc = 0; const o = i * D; for (let k = 0; k < D; k++) acc += q[k] * s.vec[o + k]; scores[i] = acc; }
   const inScope = (id) => scope === "ot" ? bookOf(id) < 40 : scope === "nt" ? bookOf(id) >= 40 : scope?.startsWith("book:") ? bookOf(id) === +scope.slice(5) : true;
-  const order = [...scores.keys()].filter((i) => inScope(s.ids[i])).sort((a, b) => scores[b] - scores[a]).slice(0, 60);
-  return order.map((i) => s.ids[i]);
+  const sem = [...scores.keys()].sort((a, b) => scores[b] - scores[a]).slice(0, 500);
+  // reciprocal-rank fusion of meaning and keywords
+  const fused = new Map();
+  sem.forEach((i, r) => fused.set(i, 1 / (60 + r)));
+  (await bm25(query, s.ids)).forEach((i, r) => fused.set(i, (fused.get(i) || 0) + 1 / (60 + r)));
+  return [...fused.keys()].filter((i) => inScope(s.ids[i])).sort((a, b) => fused.get(b) - fused.get(a)).slice(0, 60).map((i) => s.ids[i]);
 }
 
 async function boot() {

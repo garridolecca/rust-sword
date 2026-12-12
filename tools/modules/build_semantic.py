@@ -23,12 +23,15 @@ def session():
 
 def main():
     tok = Tokenizer.from_file(str(MODEL / "tokenizer.json"))
-    tok.enable_truncation(max_length=128); tok.enable_padding()
+    tok.enable_truncation(max_length=160); tok.enable_padding()
     sess = session()
     names = [i.name for i in sess.get_inputs()]
     verses = json.load(open(ROOT / "data" / "bible-web.json", encoding="utf-8"))["verses"]
     ids = [v for v, _ in verses]
-    texts = ["passage: " + re.sub(r"\s+", " ", t).strip() for _, t in verses]
+    plain = [re.sub(r"\s+", " ", t).strip() for _, t in verses]
+    # each verse with its neighbours in the same chapter: short verses alone carry too little meaning
+    same = lambda i, j: 0 <= j < len(ids) and ids[j] // 1000 == ids[i] // 1000
+    texts = ["passage: " + ((plain[i - 1] + " ") if same(i, i - 1) else "") + t + ((" " + plain[i + 1]) if same(i, i + 1) else "") for i, t in enumerate(plain)]
     out = np.zeros((len(texts), 384), dtype=np.float32)
     t0 = time.time(); B = 64
     for i in range(0, len(texts), B):
@@ -47,7 +50,7 @@ def main():
     (OUT / "verses.i8.gz").write_bytes(gzip.compress(q.tobytes(), 9))
     (OUT / "ids.json").write_text(json.dumps(ids), encoding="utf-8")
     (OUT / "meta.json").write_text(json.dumps({"model": "Xenova/multilingual-e5-small", "dims": 384, "count": len(ids),
-        "query_prefix": "query: ", "text": "WEB", "v": int(time.time())}), encoding="utf-8")
+        "query_prefix": "query: ", "text": "WEB, each verse with its neighbours", "hybrid": True, "v": int(time.time())}), encoding="utf-8")
     print(f"done: {len(ids)} verses in {time.time() - t0:.0f}s, {(OUT / 'verses.i8.gz').stat().st_size / 1e6:.1f} MB")
 
 if __name__ == "__main__":
