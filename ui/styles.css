@@ -522,3 +522,7 @@ html.standalone .statusbar { padding-bottom: env(safe-area-inset-bottom, 0px); h
   .study-panel { flex-basis: min(46%, var(--study-w, 440px)); }
   .icon-btn { width: 40px; height: 40px; }
 }
+
+.res-type-row { display: flex; justify-content: space-between; align-items: baseline; }
+.link-btn { color: var(--accent-text); font-size: 11.5px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+.link-btn:hover { text-decoration: underline; }

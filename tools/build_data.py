@@ -235,21 +235,7 @@ def build_commentaries():
         bc.parse_ccel_markers(cb, f.read_text(encoding="utf-8", errors="replace"), share_empty=True)
     metas.append(cb.finish())
 
-    # J. C. Ryle, Expository Thoughts on the Gospels
-    cb = bc.CommentaryBuilder(ctx, "RYLE", "Ryle's Expository Thoughts on the Gospels", "J. C. Ryle", 1856)
-    bc.parse_ccel_markers(cb, (RAW / "ryle" / "matthew.xml").read_text(encoding="utf-8"))
-    counts = verse_counts()
-    for fname, book in [
-        ("expositorythough02ryle.txt", "MARK"),
-        ("g_expositorythoug07rylegoog.txt", "LUKE"),
-        ("g_expositorythoug05rylegoog.txt", "LUKE"),
-        ("expositorythough05ryle.txt", "JOHN"),
-        ("expositorythough06ryle.txt", "JOHN"),
-        ("expositorythough07ryle.txt", "JOHN"),
-    ]:
-        n = bc.parse_ryle_ocr(cb, RAW / "ryle" / fname, book, counts)
-        print(f"    Ryle {book} {fname}: {n} headings")
-    metas.append(cb.finish())
+    # (J. C. Ryle is provided by the clean catalogue module ryle-commentaries-2, not built in)
     return metas
 
 

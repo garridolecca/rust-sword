@@ -985,6 +985,21 @@ async function installAll(kind, btn) {
   if (S.tab === "commentary" || S.tab === "works") renderStudy();
 }
 
+/** Ask once, then remove (used by tabs, the catalogue and the installed list). */
+function confirmRemove(abbr) {
+  const m = (U.modules || []).find((x) => x.abbr === abbr);
+  if (!m) return;
+  toast(`Remove ${m.name}?`, { label: "Remove", run: () => removeModule(abbr) });
+}
+
+async function removeAll(shelf) {
+  const list = (U.modules || []).filter((m) => shelfOf(m) === shelf);
+  for (const m of list) await removeModule(m.abbr, { quiet: true });
+  toast(`Removed ${list.length} modules.`);
+  if (S.drawer === "library") renderLibrary($("#drawer-body"));
+  if (S.tab === "commentary" || S.tab === "works") renderStudy();
+}
+
 async function removeModule(abbr, { quiet = false } = {}) {
   await dropModuleCache(abbr);
   if (platform === "desktop") await invokeDesktop("module_remove", { id: abbr }).catch(() => {});
@@ -1040,8 +1055,8 @@ function renderLibrary(body) {
       : CATALOG.type === "dictionary" && !counts.dictionary ? '<p class="muted">Downloadable dictionaries are coming soon. Easton\'s Bible Dictionary is built in.</p>'
       : '<p class="muted">Nothing matches.</p>'}</div>
     <div class="res-head">On this device</div>
-    <div class="res-type">Commentaries (${mine("commentary").length})</div>${mine("commentary").map((c) => card(c, "comm")).join("")}
-    <div class="res-type">Works &amp; sermons (${mine("works").length})</div>${mine("works").map((c) => card(c, "work")).join("") || '<p class="muted" style="font-size:12.5px">None installed yet.</p>'}
+    <div class="res-type res-type-row"><span>Commentaries (${mine("commentary").length})</span>${(U.modules || []).some((m) => shelfOf(m) === "commentary") ? `<button class="link-btn" data-remove-all="commentary">Remove all</button>` : ""}</div>${mine("commentary").map((c) => card(c, "comm")).join("")}
+    <div class="res-type res-type-row"><span>Works &amp; sermons (${mine("works").length})</span>${(U.modules || []).some((m) => shelfOf(m) === "works") ? `<button class="link-btn" data-remove-all="works">Remove all</button>` : ""}</div>${mine("works").map((c) => card(c, "work")).join("") || '<p class="muted" style="font-size:12.5px">None installed yet.</p>'}
     <div class="res-type">Dictionaries (${S.info.dictionaries.length})</div>${S.info.dictionaries.map((c) => card(c, "dict")).join("")}
     <div class="res-type">Bibles</div>${S.info.bibles.map((b) => card(b, "bible", S.bibles.includes(b.abbr))).join("")}
     <div class="res-type">Lexicon &amp; tools</div>
@@ -1754,6 +1769,11 @@ function bindEvents() {
     if (cs) { CATALOG.type = cs.dataset.catType; CATALOG.era = "all"; return renderLibrary($("#drawer-body")); }
     const ib = e.target.closest("[data-installed]");
     if (ib) return alreadyInstalled(CATALOG.list.find((m) => m.abbr === ib.dataset.installed));
+    const ra = e.target.closest("[data-remove-all]");
+    if (ra) {
+      const shelf = ra.dataset.removeAll, n = (U.modules || []).filter((m) => shelfOf(m) === shelf).length;
+      return toast(`Remove all ${n} installed ${shelf === "works" ? "works" : "commentaries"}?`, { label: "Remove all", run: () => removeAll(shelf) });
+    }
     const ia = e.target.closest("[data-install-all]");
     if (ia) return installAll(ia.dataset.installAll, ia);
     const um = e.target.closest("[data-update-module]");
@@ -1762,7 +1782,7 @@ function bindEvents() {
     if (im) {
       e.preventDefault();
       if (im.dataset.installModule) return installModule(CATALOG.list.find((m) => m.abbr === im.dataset.installModule));
-      if (im.dataset.removeModule) return removeModule(im.dataset.removeModule);
+      if (im.dataset.removeModule) return confirmRemove(im.dataset.removeModule);
       CATALOG.error = null; CATALOG.list = null; return renderLibrary($("#drawer-body"));
     }
     const ct = e.target.closest("[data-comm],[data-commfilter],[data-ss]");
@@ -1926,6 +1946,16 @@ function bindEvents() {
     if (!b || !ctx) return;
     await copyText(b.dataset.cp === "cite" ? ctx.cite() : ctx.text.trim(), ctx.label);
     $("#sel-bar").hidden = true;
+  });
+
+  // right-click (or long-press) a commentary / works tab to remove that module
+  document.addEventListener("contextmenu", (e) => {
+    const tab = e.target.closest?.("#ctabs .ctab[data-comm], #more-pop [data-comm]");
+    if (!tab) return;
+    const abbr = tab.dataset.comm;
+    if (!(U.modules || []).some((m) => m.abbr === abbr)) return; // built-ins (Henry Concise, Calvin) stay
+    e.preventDefault();
+    confirmRemove(abbr);
   });
 
   // drag commentary tabs to reorder them
