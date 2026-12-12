@@ -63,8 +63,8 @@ Status: ✅ done · 🚧 in progress · ⬜ planned
 27. ⬜ Bring your own books (local PDFs/EPUBs indexed into a private Works tab)
 28. ⬜ Import e-Sword modules (.bblx / .cmtx / .dctx)
 29. ⬜ "Open in Logos" buttons for Logos owners
-30. ⬜ Hymns for this text (Watts, Olney Hymns, Scottish Psalter)
-31. ⬜ Daily devotional mode (Spurgeon's Morning & Evening, M'Cheyne plan)
+30. ✅ Hymns for this text (Watts, Olney Hymns; next: Scottish Psalter)
+31. ✅ Daily devotional: Spurgeon's Morning & Evening in "Today" (next: M'Cheyne plan)
 32. ⬜ Pray this verse (Matthew Henry, A Method for Prayer)
 33. ⬜ Memorise verses (spaced repetition, first-letter mode)
 34. ⬜ Presentation mode for church and Bible study (second screen)
