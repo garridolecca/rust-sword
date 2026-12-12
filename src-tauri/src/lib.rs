@@ -78,6 +78,7 @@ fn data_dir(app: &tauri::App) -> Option<PathBuf> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let data = data_dir(app);
             let app_dir = app.path().app_data_dir()?;

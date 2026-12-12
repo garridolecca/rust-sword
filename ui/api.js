@@ -44,7 +44,8 @@ const MODULE_CACHE = "rust-sword-modules-v1";
 export async function fetchModuleFile(id, file, { cache = true } = {}) {
   const m = moduleInfo.get(id);
   if (!m) throw new Error(`module ${id} is not installed`);
-  const url = `${m.base}/${file}${m.gz ? ".gz" : ""}`;
+  // the version stamp makes an updated module bypass old cached copies
+  const url = `${m.base}/${file}${m.gz ? ".gz" : ""}?v=${encodeURIComponent(m.stamp || "1")}`;
   let res = null, store = null;
   if (cache && "caches" in window) {
     try { store = await caches.open(MODULE_CACHE); res = await store.match(url); } catch {}

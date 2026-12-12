@@ -377,6 +377,8 @@ impl Library {
                     .map(|(i, b)| json!({ "id": i + 1, "osis": b.0, "name": b.1, "chapters": self.chapter_counts[i] }))
                     .collect();
                 json!({
+                    // one version for the whole workspace (engine, desktop, web, Android)
+                    "version": env!("CARGO_PKG_VERSION"),
                     "books": books,
                     "bibles": m.bibles,
                     "commentaries": self.all_commentaries(),

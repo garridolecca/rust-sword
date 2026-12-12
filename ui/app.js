@@ -52,6 +52,34 @@ function status(msg) {
   status.t = setTimeout(() => ($("#status-msg").textContent = ""), 3000);
 }
 
+/** Short message bubble; optional action button. */
+function toast(msg, action) {
+  $(".toast")?.remove();
+  const el = document.createElement("div");
+  el.className = "toast";
+  el.setAttribute("role", "status");
+  el.innerHTML = `<span>${esc(msg)}</span>${action ? `<button class="btn ghost">${esc(action.label)}</button>` : ""}`;
+  if (action) el.querySelector("button").onclick = () => { el.remove(); action.run(); };
+  document.body.appendChild(el);
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.remove(), 5000);
+}
+
+function showModuleTab(abbr) {
+  const c = S.info.commentaries.find((x) => x.abbr === abbr);
+  if (!c) return;
+  const shelf = shelfOf(c);
+  S.tab = shelf; setSel(shelf, abbr); persist();
+  if (S.drawer) openDrawer(S.drawer);
+  if (isPhone()) setMobileView("study"); else renderStudy();
+}
+
+function alreadyInstalled(meta) {
+  const shelf = SHELF[shelfOf(meta)];
+  toast(`${meta.name} is already installed. Find it in the ${shelf === SHELF.works ? "Works" : "Commentary"} tabs.`,
+    { label: "Show it", run: () => showModuleTab(meta.abbr) });
+}
+
 setLoadingHandler((on, msg) => {
   clearTimeout(setLoadingHandler.t);
   if (on) {
@@ -261,7 +289,7 @@ async function renderStudy() {
   const stale = () => token !== renderStudy.token;
   try {
     switch (S.tab) {
-      case "commentary": await renderCommentary(stale); break;
+      case "commentary": case "works": await renderCommentary(stale); break;
       case "xrefs": {
         const d = await rpc("xrefs", { id, bible: S.bibles[0] });
         if (stale()) return;
@@ -291,28 +319,54 @@ async function renderStudy() {
 }
 
 // ---- commentary panel: e-Sword-style tabs, Verse | Chapter | Book filter
-function commTabs() {
-  // user's tab order; new commentaries are appended
-  const all = S.info.commentaries.map((c) => c.abbr);
-  const order = (U.settings.commTabs || []).filter((a) => all.includes(a));
+// Two shelves share one panel design: "commentary" = verse-by-verse
+// commentaries, "works" = sermons & treatises indexed by passage.
+const isWork = (c) => c.kind === "refs";
+const shelfOf = (c) => (isWork(c) ? "works" : "commentary");
+const curShelf = () => (S.tab === "works" ? "works" : "commentary");
+const SHELF = {
+  commentary: { order: "commTabs", sel: "comm", label: "commentary", plural: "commentaries" },
+  works: { order: "workTabs", sel: "work", label: "work", plural: "works" },
+};
+const getSel = (shelf) => S[SHELF[shelf].sel];
+function setSel(shelf, v) {
+  S[SHELF[shelf].sel] = v;
+  if (v !== "ALL") U.settings[SHELF[shelf].sel] = v;
+}
+
+function commTabs(shelf = curShelf()) {
+  // user's tab order; newly installed ones are appended
+  const mine = S.info.commentaries.filter((c) => shelfOf(c) === shelf);
+  const all = mine.map((c) => c.abbr);
+  const order = (U.settings[SHELF[shelf].order] || []).filter((a) => all.includes(a));
   for (const a of all) if (!order.includes(a) && !(U.settings.hiddenTabs || []).includes(a)) order.push(a);
-  return order.map((a) => S.info.commentaries.find((c) => c.abbr === a));
+  return order.map((a) => mine.find((c) => c.abbr === a));
 }
 
 async function renderCommentary(stale) {
   const head = $("#study-head"), body = $("#study-body");
   const st = U.settings;
-  const tabs = commTabs();
-  if (!tabs.some((c) => c.abbr === S.comm) && S.comm !== "ALL") S.comm = tabs[0]?.abbr;
-  const all = S.comm === "ALL";
+  const shelf = curShelf();
+  const sh = SHELF[shelf];
+  const tabs = commTabs(shelf);
+  if (!tabs.length) {
+    head.innerHTML = `<h3>${shelf === "works" ? "Works & sermons" : "Commentaries"}</h3>`;
+    body.innerHTML = `<div class="empty-shelf"><p>${shelf === "works"
+      ? "No works installed yet. Add Puritan and Reformer works (Owen, Goodwin, Manton, Watson, Baxter, Bunyan, Luther, Calvin…) and Spurgeon's sermons, indexed by the passages they expound."
+      : "No commentaries installed."}</p><button class="btn" data-open-modules="${shelf}"><svg><use href="#i-plus"/></svg>Browse ${sh.plural}</button></div>`;
+    return;
+  }
+  let sel = getSel(shelf);
+  if (!tabs.some((c) => c.abbr === sel) && sel !== "ALL") { sel = tabs[0].abbr; setSel(shelf, sel); }
+  const all = sel === "ALL";
   const filter = all ? "verse" : st.commFilter;
   const id = vid(S.book, S.chapter, S.verse);
   const ref = filter === "verse" ? refLabel(id) : filter === "book" ? bookName(S.book) : `${bookName(S.book)} ${S.chapter}`;
   head.innerHTML = `<div class="comm-bar">
-      <div class="ctabs" id="ctabs" role="tablist" aria-label="Commentaries">${tabs.map((c) =>
-        `<button role="tab" draggable="true" data-comm="${c.abbr}" class="ctab${S.comm === c.abbr ? " on" : ""}${c.books.includes(S.book) ? "" : " none"}" title="${esc(c.name)}${c.author ? " · " + esc(c.author) : ""}${c.year ? " (" + c.year + ")" : ""}"><i class="cov"></i>${esc(shortComm(c))}</button>`).join("")}
-        <button role="tab" data-comm="ALL" class="ctab all${all ? " on" : ""}" title="Every commentary on the selected verse">All</button>
-        <button class="ctab add" data-open-modules title="Add commentaries from the module catalogue"><svg><use href="#i-plus"/></svg></button>
+      <div class="ctabs" id="ctabs" role="tablist" aria-label="${sh.plural}">${tabs.map((c) =>
+        `<button role="tab" draggable="true" data-comm="${c.abbr}" class="ctab${sel === c.abbr ? " on" : ""}${c.books.includes(S.book) ? "" : " none"}" title="${esc(c.name)}${c.author ? " · " + esc(c.author) : ""}${c.year ? " (" + c.year + ")" : ""}"><i class="cov"></i>${esc(shortComm(c))}</button>`).join("")}
+        <button role="tab" data-comm="ALL" class="ctab all${all ? " on" : ""}" title="Every ${sh.label} on the selected verse">All</button>
+        <button class="ctab add" data-open-modules="${shelf}" title="Add ${sh.plural} from the library"><svg><use href="#i-plus"/></svg></button>
       </div>
       <div class="comm-row">
         <h3 class="grow">${esc(ref)}</h3>
@@ -324,7 +378,7 @@ async function renderCommentary(stale) {
   $("#ctabs .ctab.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
   updateCoverage(tabs, stale); // dots on tabs, and prefetch so switching tabs is instant
 
-  const list = all ? tabs.filter((c) => c.books.includes(S.book)) : [tabs.find((c) => c.abbr === S.comm) || tabs[0]];
+  const list = all ? tabs.filter((c) => c.books.includes(S.book)) : [tabs.find((c) => c.abbr === sel) || tabs[0]];
   const results = [];
   for (const c of list) {
     results.push(await rpc("commentary", { abbr: c.abbr, book: S.book, chapter: S.chapter, verse: S.verse, filter }));
@@ -398,11 +452,11 @@ async function updateCoverage(tabs, stale) {
 }
 
 function cycleCommTab(d) {
-  const tabs = [...commTabs().map((c) => c.abbr), "ALL"];
-  const i = tabs.indexOf(S.comm);
-  S.comm = tabs[(i + d + tabs.length) % tabs.length];
-  if (S.comm !== "ALL") U.settings.comm = S.comm;
-  S.tab = "commentary"; persist(); renderStudy();
+  const shelf = curShelf();
+  const tabs = [...commTabs(shelf).map((c) => c.abbr), "ALL"];
+  const i = tabs.indexOf(getSel(shelf));
+  setSel(shelf, tabs[(i + d + tabs.length) % tabs.length]);
+  S.tab = shelf; persist(); renderStudy();
 }
 
 const shortComm = (c) => c.short || ({ MHCC: "Henry", CALVIN: "Calvin", RYLE: "Ryle" }[c.abbr]) || (c.author ? c.author.split(/[ ,]/).filter(Boolean).pop() : c.abbr);
@@ -549,11 +603,14 @@ function hitHtml(segs, r) {
 
 // ======================================================================== modules
 const MODULES_REPO = new URLSearchParams(location.search).get("modules") || "https://raw.githubusercontent.com/garridolecca/rust-sword-modules/main";
-const CATALOG = { list: null, error: null, q: "", type: "all", era: "all", busy: {} };
+const CATALOG = { list: null, error: null, q: "", type: "verse", era: "all", busy: {} };
 
 async function registerModules() {
-  const mods = U.modules || [];
-  setModuleInfo(mods.map((m) => ({ abbr: m.abbr, base: m.base, gz: m.gz, title: m.name })));
+  // de-duplicate (one entry per module id)
+  const seen = new Set();
+  U.modules = (U.modules || []).filter((m) => m && !seen.has(m.abbr) && seen.add(m.abbr));
+  const mods = U.modules;
+  setModuleInfo(mods.map(modInfo));
   await rpc("modules_set", { modules: mods });
   S.info = await rpc("info");
 }
@@ -566,21 +623,53 @@ async function loadCatalog(force) {
     const reg = await res.json();
     CATALOG.list = reg.modules || reg;
     CATALOG.error = null;
+    syncInstalled();
   } catch (e) {
     CATALOG.error = `Module catalogue unavailable (${e.message}).`;
   }
 }
 
+const stampOf = (m) => `${m.size || 0}-${m.version || 1}`;
+const modInfo = (m) => ({ abbr: m.abbr, base: m.base, gz: m.gz, title: m.name, stamp: stampOf(m) });
+
+/** After the catalogue loads: newer exports of installed modules. Web switches
+ *  to them (files are fetched per book anyway); desktop offers an Update. */
+async function syncInstalled() {
+  if (!CATALOG.list || !(U.modules || []).length) return;
+  let changed = false;
+  for (const m of U.modules) {
+    const fresh = CATALOG.list.find((x) => x.abbr === m.abbr);
+    if (!fresh || stampOf(fresh) === stampOf(m)) continue;
+    if (platform === "desktop") { CATALOG.updates = { ...(CATALOG.updates || {}), [m.abbr]: true }; continue; }
+    Object.assign(m, { ...fresh, base: m.base });
+    delete m.path;
+    changed = true;
+  }
+  if (changed) { persist(); await registerModules(); if (S.tab === "commentary" || S.tab === "works") renderStudy(); }
+}
+
+async function updateModule(abbr) {
+  const fresh = CATALOG.list.find((x) => x.abbr === abbr);
+  await removeModule(abbr, { quiet: true });
+  delete (CATALOG.updates || {})[abbr];
+  await installModule(fresh);
+}
+
 const fmtSize = (b) => (b > 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1e3)) + " KB");
 
 async function installModule(meta) {
-  if ((U.modules || []).some((m) => m.abbr === meta.abbr)) return;
+  if (!meta) return;
+  // one copy per module: never install twice, and ignore repeat clicks while downloading
+  if ((U.modules || []).some((m) => m.abbr === meta.abbr) || S.info.commentaries.some((c) => c.abbr === meta.abbr)) {
+    return alreadyInstalled(meta);
+  }
+  if (CATALOG.busy[meta.abbr]) return toast(`${meta.name} is already being installed. Please wait.`);
   const mod = { ...meta, base: `${MODULES_REPO}/${meta.path || "modules/" + meta.abbr}` };
   delete mod.path;
   CATALOG.busy[meta.abbr] = "Installing…";
   renderLibrary($("#drawer-body"));
   try {
-    setModuleInfo([...(U.modules || []), mod].map((m) => ({ abbr: m.abbr, base: m.base, gz: m.gz, title: m.name })));
+    setModuleInfo([...(U.modules || []), mod].map(modInfo));
     if (platform === "desktop") {
       // the desktop keeps a full offline copy
       let done = 0;
@@ -594,64 +683,82 @@ async function installModule(meta) {
       }
     }
     U.modules = [...(U.modules || []), mod];
-    U.settings.commTabs = [...commTabs().map((c) => c.abbr).filter((a) => a !== mod.abbr), mod.abbr];
+    const key = SHELF[shelfOf(mod)].order;
+    U.settings[key] = [...commTabs(shelfOf(mod)).map((c) => c.abbr).filter((a) => a !== mod.abbr), mod.abbr];
     persist();
     await registerModules();
     status(`Installed ${mod.name}`);
+    toast(`Installed ${mod.name}.`, { label: "Open it", run: () => showModuleTab(mod.abbr) });
   } catch (e) {
     status(`Install failed: ${e.message}`);
+    toast(`Could not install ${meta.name}: ${e.message}`);
+    U.modules = (U.modules || []).filter((m) => m.abbr !== meta.abbr);
     if (platform === "desktop") await invokeDesktop("module_remove", { id: mod.abbr }).catch(() => {});
   } finally {
     delete CATALOG.busy[meta.abbr];
     if (S.drawer === "library") renderLibrary($("#drawer-body"));
-    if (S.tab === "commentary") renderStudy();
+    if (S.tab === "commentary" || S.tab === "works") renderStudy();
   }
 }
 
-async function removeModule(abbr) {
+async function removeModule(abbr, { quiet = false } = {}) {
   await dropModuleCache(abbr);
   if (platform === "desktop") await invokeDesktop("module_remove", { id: abbr }).catch(() => {});
   U.modules = (U.modules || []).filter((m) => m.abbr !== abbr);
   if (S.comm === abbr) S.comm = "MHCC";
+  if (S.work === abbr) S.work = null;
   persist();
   await registerModules();
-  status("Module removed");
+  if (!quiet) toast("Removed.");
   if (S.drawer === "library") renderLibrary($("#drawer-body"));
-  if (S.tab === "commentary") renderStudy();
+  if (S.tab === "commentary" || S.tab === "works") renderStudy();
 }
 
+const CAT_SECTIONS = [
+  ["verse", "Commentaries", "Verse-by-verse commentaries. They appear as tabs under Commentary."],
+  ["refs", "Works & sermons", "Puritan and Reformer works and Spurgeon's sermons, indexed by the passages they expound or cite. They appear as tabs under Works."],
+  ["dictionary", "Dictionaries", "Bible dictionaries and encyclopedias. They appear under Dictionary."],
+];
+const catKind = (m) => (m.type === "dictionary" ? "dictionary" : m.kind === "refs" ? "refs" : "verse");
+
 function renderLibrary(body) {
+  if (!CAT_SECTIONS.some(([k]) => k === CATALOG.type)) CATALOG.type = "verse";
   const installed = new Set((U.modules || []).map((m) => m.abbr));
-  const card = (r, kind, active) => `<div class="res-card"><b>${esc(r.name)}</b><small>${esc(r.author || r.abbr)}${r.year ? " · " + r.year : ""}${active ? " · open" : ""}</small>
+  const card = (r, kind, active) => `<div class="res-card"><b>${esc(r.name)}</b><small>${esc(r.author || r.abbr)}${r.year ? " · " + r.year : ""}${active ? " · open" : ""}${installed.has(r.abbr) ? "" : r.base ? "" : " · built in"}</small>
     ${kind === "bible" ? `<div style="margin-top:8px;display:flex;gap:6px"><button class="btn ghost" data-open-bible="${r.abbr}">Open</button><button class="btn ghost" data-parallel="${r.abbr}">Add as parallel</button></div>` : ""}
     ${installed.has(r.abbr) ? `<div style="margin-top:8px"><button class="btn ghost" data-remove-module="${esc(r.abbr)}"><svg><use href="#i-trash"/></svg>Remove</button></div>` : ""}</div>`;
   const q = CATALOG.q.toLowerCase();
-  const eras = [...new Set((CATALOG.list || []).map((m) => m.era).filter(Boolean))].sort();
-  const rows = (CATALOG.list || []).filter((m) =>
-    (CATALOG.type === "all" || (m.kind || "verse") === CATALOG.type) &&
+  const inSection = (CATALOG.list || []).filter((m) => catKind(m) === CATALOG.type);
+  const eras = [...new Set(inSection.map((m) => m.era).filter(Boolean))].sort();
+  const rows = inSection.filter((m) =>
     (CATALOG.era === "all" || m.era === CATALOG.era) &&
     (!q || `${m.name} ${m.author} ${m.era} ${(m.titles || []).join(" ")}`.toLowerCase().includes(q)));
-  const books = (m) => m.books.length === 66 ? "whole Bible" : m.books.length > 3 ? `${m.books.length} books` : m.books.map((b) => bookName(b)).join(", ");
+  const counts = Object.fromEntries(CAT_SECTIONS.map(([k]) => [k, (CATALOG.list || []).filter((m) => catKind(m) === k).length]));
+  const books = (m) => !m.books ? "" : m.books.length === 66 ? "whole Bible" : m.books.length > 3 ? `${m.books.length} books` : m.books.map((b) => bookName(b)).join(", ");
+  const [, secTitle, secHelp] = CAT_SECTIONS.find(([k]) => k === CATALOG.type);
+  const mine = (shelf) => S.info.commentaries.filter((c) => shelfOf(c) === shelf);
   body.innerHTML = `
-    <div class="res-type">Get commentaries</div>
-    <p class="muted" style="margin:0 0 8px;font-size:12.5px">Public-domain commentaries and works by Reformers and Puritans, pre-indexed by verse. Installed ones appear as tabs in the Commentary panel.</p>
-    <input class="field" id="cat-q" placeholder="Search author or title (Owen, Gill, Manton…)" value="${esc(CATALOG.q)}" />
-    <div class="form-row">
-      <select id="cat-type"><option value="all">All kinds</option><option value="verse" ${CATALOG.type === "verse" ? "selected" : ""}>Verse-by-verse commentaries</option><option value="refs" ${CATALOG.type === "refs" ? "selected" : ""}>Sermons &amp; treatises (by passage)</option></select>
-      <select id="cat-era"><option value="all">All eras</option>${eras.map((e) => `<option ${CATALOG.era === e ? "selected" : ""}>${esc(e)}</option>`).join("")}</select>
-    </div>
+    <div class="cat-tabs" role="tablist">${CAT_SECTIONS.map(([k, label]) =>
+      `<button role="tab" data-cat-type="${k}" class="${CATALOG.type === k ? "on" : ""}">${label}${CATALOG.list ? ` <span>${counts[k]}</span>` : ""}</button>`).join("")}</div>
+    <p class="muted" style="margin:8px 0;font-size:12.5px">${esc(secHelp)}</p>
+    <input class="field" id="cat-q" placeholder="Search ${esc(secTitle.toLowerCase())} (author or title)" value="${esc(CATALOG.q)}" />
+    ${eras.length > 1 ? `<div class="form-row"><select id="cat-era"><option value="all">All eras</option>${eras.map((e) => `<option ${CATALOG.era === e ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></div>` : ""}
     <div id="catalog">${CATALOG.error ? `<p class="muted">${esc(CATALOG.error)} <a href="#" data-reload-catalog>Retry</a></p>`
       : !CATALOG.list ? '<p class="muted">Loading catalogue…</p>'
       : rows.length ? rows.slice(0, 200).map((m) => `<div class="mod-row">
           <div class="grow"><b>${esc(m.name)}</b><small>${esc(m.author || "")}${m.year ? " · " + m.year : ""}${m.era ? " · " + esc(m.era) : ""}</small>
-          <small>${m.kind === "refs" ? "By passage" : "Verse by verse"} · ${esc(books(m))} · ${fmtSize(m.size || 0)}</small></div>
+          <small>${[m.kind === "refs" ? `${(m.titles || []).length} volumes` : books(m), fmtSize(m.size || 0)].filter(Boolean).map(esc).join(" · ")}</small></div>
           ${CATALOG.busy[m.abbr] ? `<span class="muted" data-busy="${esc(m.abbr)}">${esc(CATALOG.busy[m.abbr])}</span>`
-            : installed.has(m.abbr) ? `<button class="btn ghost" data-remove-module="${esc(m.abbr)}">Remove</button>`
+            : installed.has(m.abbr) && (CATALOG.updates || {})[m.abbr] ? `<span class="mod-actions"><button class="btn" data-update-module="${esc(m.abbr)}">Update</button><button class="btn ghost" data-remove-module="${esc(m.abbr)}">Remove</button></span>`
+            : installed.has(m.abbr) ? `<span class="mod-actions"><button class="installed-badge" data-installed="${esc(m.abbr)}" title="Already installed">✓ Installed</button><button class="btn ghost" data-remove-module="${esc(m.abbr)}">Remove</button></span>`
             : `<button class="btn" data-install-module="${esc(m.abbr)}">Install</button>`}</div>`).join("") + (rows.length > 200 ? `<p class="muted">${rows.length - 200} more; refine the search.</p>` : "")
-      : '<p class="muted">No modules match.</p>'}</div>
+      : CATALOG.type === "dictionary" && !counts.dictionary ? '<p class="muted">Downloadable dictionaries are coming soon. Easton\'s Bible Dictionary is built in.</p>'
+      : '<p class="muted">Nothing matches.</p>'}</div>
+    <div class="res-head">On this device</div>
+    <div class="res-type">Commentaries (${mine("commentary").length})</div>${mine("commentary").map((c) => card(c, "comm")).join("")}
+    <div class="res-type">Works &amp; sermons (${mine("works").length})</div>${mine("works").map((c) => card(c, "work")).join("") || '<p class="muted" style="font-size:12.5px">None installed yet.</p>'}
+    <div class="res-type">Dictionaries (${S.info.dictionaries.length})</div>${S.info.dictionaries.map((c) => card(c, "dict")).join("")}
     <div class="res-type">Bibles</div>${S.info.bibles.map((b) => card(b, "bible", S.bibles.includes(b.abbr))).join("")}
-    <div class="res-type">Commentaries (${S.info.commentaries.length})</div>${S.info.commentaries.map((c) => card(c, "comm")).join("")}
-    <div class="res-type">Dictionaries</div>${S.info.dictionaries.map((c) => card(c, "dict")).join("")}
     <div class="res-type">Lexicon &amp; tools</div>
     <div class="res-card"><b>Strong's Hebrew &amp; Greek Dictionaries</b><small>14,197 entries, keyed to the KJV text</small></div>
     <div class="res-card"><b>Cross references</b><small>340,000 links from OpenBible.info, ranked by votes</small></div>`;
@@ -735,7 +842,42 @@ function renderAbout(body) {
     Strong's Hebrew &amp; Greek dictionaries, Open Scriptures JSON, CC-BY-SA.<br>
     Matthew Henry's Concise Commentary and Easton's Bible Dictionary from CCEL, public domain.<br>
     Cross references from OpenBible.info, CC-BY.</p>
-    <p class="muted">Running as: ${{ desktop: "desktop app", android: "Android app", web: "web app (WebAssembly)" }[platform]}</p></div>`;
+    <p><b>Version ${esc(S.info.version)}</b> · ${{ desktop: "desktop app", android: "Android app", web: "web app (WebAssembly)" }[platform]}<br>
+    <a href="#" data-external="https://github.com/garridolecca/rust-sword/releases">What's new / all versions</a> · <a href="#" data-external="${DOWNLOAD_PAGE}">Download page</a></p></div>`;
+}
+
+// ======================================================================== updates
+const RELEASES_API = "https://api.github.com/repos/garridolecca/rust-sword/releases/latest";
+const DOWNLOAD_PAGE = "https://garridolecca.github.io/rust-sword/download.html";
+const newer = (a, b) => {
+  const pa = a.split(".").map(Number), pb = b.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) > (pb[i] || 0);
+  return false;
+};
+
+function openExternal(url) {
+  const t = window.__TAURI__;
+  if (t) return t.core.invoke("plugin:opener|open_url", { url }).catch(() => window.open(url, "_blank"));
+  window.open(url, "_blank");
+}
+
+/** Desktop & Android: tell the user when a newer release is on GitHub. */
+async function checkForUpdate() {
+  if (platform === "web" || !window.__TAURI__) return;
+  try {
+    const current = S.info.version;
+    const res = await fetch(RELEASES_API, { headers: { Accept: "application/vnd.github+json" } });
+    if (!res.ok) return;
+    const latest = String((await res.json()).tag_name || "").replace(/^v/, "");
+    if (!latest || !newer(latest, current) || U.settings.skipVersion === latest) return;
+    const bar = document.createElement("div");
+    bar.className = "update-bar";
+    bar.innerHTML = `<b>Rust-Sword ${esc(latest)} is available</b><span>You have ${esc(current)}.</span>
+      <button class="btn" data-update-go>Download update</button><button class="btn ghost" data-update-skip>Later</button>`;
+    document.body.appendChild(bar);
+    bar.querySelector("[data-update-go]").onclick = () => openExternal(`${DOWNLOAD_PAGE}#${platform === "android" ? "android" : /Mac/.test(navigator.userAgent) ? "mac" : "windows"}`);
+    bar.querySelector("[data-update-skip]").onclick = () => { U.settings.skipVersion = latest; persist(); bar.remove(); };
+  } catch (e) { console.warn("update check", e); }
 }
 
 // ======================================================================== phone layout
@@ -758,6 +900,7 @@ function openVerseMenu(v, x, y) {
     <button class="mi" data-act="bookmark"><svg><use href="#i-bookmark"/></svg>${marked ? "Remove bookmark" : "Bookmark"}</button>
     <button class="mi" data-act="copy"><svg><use href="#i-copy"/></svg>Copy verse</button>
     <button class="mi" data-act="commentary"><svg><use href="#i-panel"/></svg>Commentary on this verse</button>
+    <button class="mi" data-act="works"><svg><use href="#i-library"/></svg>Works &amp; sermons on this verse</button>
     <button class="mi" data-act="compare"><svg><use href="#i-library"/></svg>Compare translations</button>
     <button class="mi" data-act="xrefs"><svg><use href="#i-search"/></svg>Cross references</button>`;
   m.hidden = false;
@@ -778,7 +921,7 @@ async function verseAction(act, id) {
       try { await navigator.clipboard.writeText(text); status("Copied " + refLabel(id)); } catch { status("Clipboard unavailable"); }
       break;
     }
-    case "commentary": S.tab = "commentary"; if (isPhone()) setMobileView("study"); else renderStudy(); break;
+    case "commentary": case "works": S.tab = act; if (isPhone()) setMobileView("study"); else renderStudy(); break;
     case "compare": S.tab = "compare"; if (isPhone()) setMobileView("study"); else renderStudy(); break;
     case "xrefs": S.tab = "xrefs"; renderStudy(); break;
   }
@@ -964,9 +1107,21 @@ function bindEvents() {
     $("#tooltip").hidden = true; $("#tooltip").dataset.for = "";
     if (!e.target.closest("#book-picker, #ref-btn")) $("#book-picker").hidden = true;
     if (!e.target.closest("#verse-menu")) $("#verse-menu").hidden = true;
+    const ext = e.target.closest("[data-external]");
+    if (ext) { e.preventDefault(); return openExternal(ext.dataset.external); }
     const oh = e.target.closest(".outline-head");
     if (oh) return toggleOutline(oh.closest(".outline-item"));
-    if (e.target.closest("[data-open-modules]")) { S.drawer = null; return openDrawer("library"); }
+    const om = e.target.closest("[data-open-modules]");
+    if (om) {
+      CATALOG.type = { works: "refs", dictionary: "dictionary" }[om.dataset.openModules] || "verse";
+      S.drawer = null; return openDrawer("library");
+    }
+    const cs = e.target.closest("[data-cat-type]");
+    if (cs) { CATALOG.type = cs.dataset.catType; CATALOG.era = "all"; return renderLibrary($("#drawer-body")); }
+    const ib = e.target.closest("[data-installed]");
+    if (ib) return alreadyInstalled(CATALOG.list.find((m) => m.abbr === ib.dataset.installed));
+    const um = e.target.closest("[data-update-module]");
+    if (um) return updateModule(um.dataset.updateModule);
     const im = e.target.closest("[data-install-module],[data-remove-module],[data-reload-catalog]");
     if (im) {
       e.preventDefault();
@@ -976,7 +1131,7 @@ function bindEvents() {
     }
     const ct = e.target.closest("[data-comm],[data-commfilter],[data-ss]");
     if (ct) {
-      if (ct.dataset.comm) { S.comm = ct.dataset.comm; if (S.comm !== "ALL") U.settings.comm = S.comm; }
+      if (ct.dataset.comm) setSel(curShelf(), ct.dataset.comm);
       if (ct.dataset.commfilter) U.settings.commFilter = ct.dataset.commfilter;
       if (ct.dataset.ss) {
         const i = STUDY_SCALES.indexOf(U.settings.studyScale);
@@ -1038,7 +1193,6 @@ function bindEvents() {
       if (t.checked) U.plan.done[t.dataset.planDay] = Date.now(); else delete U.plan.done[t.dataset.planDay];
       persist();
     }
-    if (t.id === "cat-type") { CATALOG.type = t.value; renderLibrary($("#drawer-body")); }
     if (t.id === "cat-era") { CATALOG.era = t.value; renderLibrary($("#drawer-body")); }
     if (t.id === "search-mode") S.search.mode = t.value;
     if (t.id === "search-scope") S.search.scope = t.value;
@@ -1104,9 +1258,9 @@ function bindEvents() {
     if (typing) return;
     if (e.key === ",") return cycleCommTab(-1);
     if (e.key === ".") return cycleCommTab(1);
-    if (/^[1-9]$/.test(e.key) && S.tab === "commentary") {
+    if (/^[1-9]$/.test(e.key) && (S.tab === "commentary" || S.tab === "works")) {
       const t = commTabs()[+e.key - 1];
-      if (t) { S.comm = t.abbr; U.settings.comm = t.abbr; persist(); renderStudy(); }
+      if (t) { setSel(curShelf(), t.abbr); persist(); renderStudy(); }
       return;
     }
     if (e.key === "[") nextChapter(-1);
@@ -1134,7 +1288,7 @@ function bindEvents() {
     e.preventDefault();
     const order = commTabs().map((c) => c.abbr).filter((a) => a !== dragAbbr);
     order.splice(order.indexOf(t.dataset.comm), 0, dragAbbr);
-    U.settings.commTabs = order; dragAbbr = null; persist(); renderStudy();
+    U.settings[SHELF[curShelf()].order] = order; dragAbbr = null; persist(); renderStudy();
   });
   document.addEventListener("dragend", () => (dragAbbr = null));
   // horizontal wheel scrolling on the tab strip
@@ -1196,7 +1350,12 @@ async function boot() {
   bindEvents();
   try {
     S.info = await rpc("info");
-    if ((U.modules || []).length) await registerModules();
+    if ((U.modules || []).length) { await registerModules(); loadCatalog(); /* picks up module updates */ }
+    const ver = `v${S.info.version}`;
+    $("#status-platform").textContent = `${{ desktop: "Desktop", android: "Android", web: "Web · WebAssembly" }[platform]} · ${ver}`;
+    $(".brand").title = `Rust-Sword ${ver}`;
+    $(".brand").insertAdjacentHTML("beforeend", `<small class="brand-ver">${ver}</small>`);
+    setTimeout(checkForUpdate, 4000);
   } catch (e) {
     $("#bible-text").innerHTML = `<p class="muted">Could not start the Bible engine: ${esc(e.message)}</p>`;
     return;
@@ -1206,6 +1365,7 @@ async function boot() {
   if (!S.bibles.length) S.bibles = [S.info.bibles[0].abbr];
   if (last?.tab) S.tab = last.tab;
   if (S.info.commentaries.some((c) => c.abbr === U.settings.comm)) S.comm = U.settings.comm;
+  if (S.info.commentaries.some((c) => c.abbr === U.settings.work)) S.work = U.settings.work;
   // deep link: #jn3:16
   const hash = decodeURIComponent(location.hash.slice(1));
   const fromHash = hash ? await rpc("parse", { text: hash }) : null;

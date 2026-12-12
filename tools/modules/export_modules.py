@@ -348,6 +348,12 @@ def export_refs_volume(c, bid, report, per_page_cap=20):
             found.append((m.start(), m.end(), b[0], int(m.group(2)), v1, v2))
         if not found or len(found) > per_page_cap:
             continue  # pages that are mostly lists of references (indexes) add noise
+        # scripture indexes / tables of contents: references and page numbers,
+        # little prose
+        ref_chars = sum(e - s0 for s0, e, *_ in found)
+        prose = len(re.findall(r"[a-z]{3,}", t))
+        if len(found) >= 6 and (ref_chars / max(1, len(t)) > 0.12 or prose < len(found) * 12):
+            continue
         for s0, e0, b, ch, v1, v2 in found:
             # a reference near the top of a page that starts a sermon is its text
             opening = s0 < 300 and bool(SERMON_HINT.search(t[:s0 + 200])) and pnum > 2
