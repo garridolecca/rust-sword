@@ -461,3 +461,17 @@ html.platform-android .drawer { top: calc(52px + max(env(safe-area-inset-top, 0p
   .reader-size { display: none; }
   .reader-body { padding: 4px 16px 60px; }
 }
+.ref-btn { white-space: nowrap; flex: none; }
+.panel-bar { overflow: hidden; }
+
+/* ------------------------------------------------------------ Through the ages */
+.age-era { display: flex; align-items: center; gap: 10px; margin: 18px 0 8px; font: 600 11.5px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--accent-text); }
+.age-era::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.age-card { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; position: relative; }
+.age-card header { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.age-card header b { font-size: calc(14px * var(--ss)); }
+.age-card header small { color: var(--text-3); font-size: 12px; }
+.age-card .age-src { flex-basis: 100%; font-style: italic; }
+.age-text { font: calc(15px * var(--ss))/1.65 var(--font-serif); max-height: 9.5em; overflow: hidden; -webkit-mask-image: linear-gradient(180deg, #000 60%, transparent); mask-image: linear-gradient(180deg, #000 60%, transparent); }
+.age-card.open .age-text { max-height: none; -webkit-mask-image: none; mask-image: none; }
+.age-card .age-more, .age-card .age-open { color: var(--accent-text); font-size: 12.5px; font-weight: 600; padding: 6px 0 0; margin-right: 14px; }

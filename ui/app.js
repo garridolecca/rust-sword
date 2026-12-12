@@ -471,7 +471,7 @@ const SHELF = {
 const getSel = (shelf) => S[SHELF[shelf].sel];
 function setSel(shelf, v) {
   S[SHELF[shelf].sel] = v;
-  if (v !== "ALL") U.settings[SHELF[shelf].sel] = v;
+  if (v !== "ALL" && v !== "AGES") U.settings[SHELF[shelf].sel] = v;
 }
 
 function commTabs(shelf = curShelf()) {
@@ -497,7 +497,8 @@ async function renderCommentary(stale) {
     return;
   }
   let sel = getSel(shelf);
-  if (!tabs.some((c) => c.abbr === sel) && sel !== "ALL") { sel = tabs[0].abbr; setSel(shelf, sel); }
+  if (!tabs.some((c) => c.abbr === sel) && sel !== "ALL" && sel !== "AGES") { sel = tabs[0].abbr; setSel(shelf, sel); }
+  if (sel === "AGES") return renderAges(stale, tabs, shelf);
   const all = sel === "ALL";
   const filter = all ? "verse" : st.commFilter;
   const id = vid(S.book, S.chapter, S.verse);
@@ -506,6 +507,7 @@ async function renderCommentary(stale) {
       <div class="ctabs" id="ctabs" role="tablist" aria-label="${sh.plural}">${tabs.map((c) =>
         `<button role="tab" draggable="true" data-comm="${c.abbr}" class="ctab${sel === c.abbr ? " on" : ""}${c.books.includes(S.book) ? "" : " none"}" title="${esc(c.name)}${c.author ? " · " + esc(c.author) : ""}${c.year ? " (" + c.year + ")" : ""}"><i class="cov"></i>${esc(shortComm(c))}</button>`).join("")}
         <button role="tab" data-comm="ALL" class="ctab all${all ? " on" : ""}" title="Every ${sh.label} on the selected verse">All</button>
+        ${shelf === "commentary" ? `<button role="tab" data-comm="AGES" class="ctab all" title="How the church has read this verse, era by era">Through the ages</button>` : ""}
         <button class="ctab add" data-open-modules="${shelf}" title="Add ${sh.plural} from the library"><svg><use href="#i-plus"/></svg></button>
       </div>
       <div class="comm-row">
@@ -590,6 +592,55 @@ async function updateCoverage(tabs, stale) {
       if (what) b.setAttribute("aria-description", what);
     }
   } catch (e) { console.warn("coverage", e); }
+}
+
+// ---- "Through the ages": every commentary and work on the verse, grouped by era
+const ERAS = ["Church Fathers & Medieval", "Reformers", "Puritans", "18th century", "19th century", "20th century", "Other"];
+function eraOf(c) {
+  if (c.era) return c.era;
+  const y = +c.year || 0;
+  return !y ? "Other" : y < 1520 ? "Church Fathers & Medieval" : y < 1600 ? "Reformers" : y < 1720 ? "Puritans" : y < 1800 ? "18th century" : y < 1900 ? "19th century" : "20th century";
+}
+
+async function renderAges(stale, tabs, shelf) {
+  const head = $("#study-head"), body = $("#study-body");
+  const id = vid(S.book, S.chapter, S.verse);
+  head.innerHTML = `<div class="comm-bar">
+      <div class="ctabs" id="ctabs" role="tablist">${tabs.map((c) => `<button role="tab" data-comm="${c.abbr}" class="ctab${c.books.includes(S.book) ? "" : " none"}"><i class="cov"></i>${esc(shortComm(c))}</button>`).join("")}
+        <button role="tab" data-comm="ALL" class="ctab all">All</button>
+        <button role="tab" data-comm="AGES" class="ctab all on">Through the ages</button>
+        <button class="ctab add" data-open-modules="${shelf}" title="Add commentaries from the library"><svg><use href="#i-plus"/></svg></button></div>
+      <div class="comm-row"><h3 class="grow">${esc(refLabel(id))}</h3><span class="muted" style="font-size:12px">How the church has read this verse</span>
+        <div class="seg mini-seg" title="Commentary text size"><button data-ss="-1">A−</button><button data-ss="1">A+</button></div></div></div>`;
+  body.innerHTML = '<p class="muted">Gathering every commentary and work on this verse…</p>';
+  const all = S.info.commentaries.filter((c) => c.books.includes(S.book));
+  const found = [];
+  for (const c of all) {
+    try {
+      const d = await rpc("commentary", { abbr: c.abbr, book: S.book, chapter: S.chapter, verse: S.verse, filter: "verse" });
+      if (stale()) return;
+      if (d.items.length && !d.approx) found.push({ c, d });
+    } catch {}
+  }
+  if (!found.length) { body.innerHTML = `<p class="muted">No installed commentary or work comments on ${esc(refLabel(id))}. <a href="#" data-open-modules="commentary">Add more</a>.</p>`; return; }
+  let html = "";
+  for (const era of ERAS) {
+    const group = found.filter(({ c }) => eraOf(c) === era).sort((a, b) => (+a.c.year || 9999) - (+b.c.year || 9999));
+    if (!group.length) continue;
+    html += `<div class="age-era"><span>${esc(era)}</span></div>`;
+    for (const { c, d } of group) {
+      const x = d.items[0];
+      html += `<article class="age-card">
+        <header><b>${esc(c.author || c.name)}</b>${c.year ? ` <small>${esc(String(c.year))}</small>` : ""}<small class="age-src">${esc(c.name)}${d.items.length > 1 ? ` · ${d.items.length} passages` : ""}</small></header>
+        <div class="age-text">${x.html}</div>
+        ${sourceLine(x.src, c.abbr, `${x.start}-${x.end}`)}
+        <button class="age-more" data-age-more>Read more</button>
+        <button class="age-open" data-comm-open="${esc(c.abbr)}" data-shelf="${shelfOf(c)}">Open in ${esc(shortComm(c))} tab →</button>
+      </article>`;
+    }
+  }
+  body.innerHTML = html;
+  body.scrollTop = 0;
 }
 
 function cycleCommTab(d) {
@@ -1458,6 +1509,10 @@ function bindEvents() {
     $("#tooltip").hidden = true; $("#tooltip").dataset.for = "";
     if (!e.target.closest("#book-picker, #ref-btn")) $("#book-picker").hidden = true;
     if (!e.target.closest("#verse-menu")) $("#verse-menu").hidden = true;
+    const am = e.target.closest("[data-age-more]");
+    if (am) { const card = am.closest(".age-card"); card.classList.toggle("open"); am.textContent = t(card.classList.contains("open") ? "Show less" : "Read more"); return; }
+    const co = e.target.closest("[data-comm-open]");
+    if (co) { S.tab = co.dataset.shelf; setSel(co.dataset.shelf, co.dataset.commOpen); persist(); return renderStudy(); }
     const ob = e.target.closest("[data-open-book]");
     if (ob) { e.preventDefault(); return openBook(ob.dataset.openBook, ob.dataset.page, ob.dataset.range); }
     const rd = e.target.closest("[data-reader]");

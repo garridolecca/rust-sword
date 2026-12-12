@@ -109,12 +109,17 @@ const ES = {
   "Open the full book": "Abrir el libro completo", "Read the whole book here, opened at this page": "Lee el libro completo aquí, abierto en esta página",
   "scan ↗": "escaneo ↗", "Close the book": "Cerrar el libro", "Previous page": "Página anterior", "Next page": "Página siguiente",
   "Book reader": "Lector de libros",
+  "Through the ages": "A través de los siglos", "How the church has read this verse": "Cómo ha leído la iglesia este versículo",
+  "How the church has read this verse, era by era": "Cómo ha leído la iglesia este versículo, época por época",
+  "Gathering every commentary and work on this verse…": "Reuniendo todos los comentarios y obras sobre este versículo…",
+  "Read more": "Leer más", "Show less": "Mostrar menos", "Add more": "Añadir más",
   "Desktop": "Escritorio", "Android": "Android", "Web": "Web", "Web · WebAssembly": "Web · WebAssembly",
 };
 
 // phrases with variable parts
 const ES_PATTERNS = [
-  [/^Copied (.+)$/, "Copiado: $1"], [/^Could not open the book: (.+)$/, "No se pudo abrir el libro: $1"], [/^Bookmarked (.+)$/, "Marcado: $1"], [/^Switched to (.+)$/, "Cambiado a $1"],
+  [/^Copied (.+)$/, "Copiado: $1"], [/^Open in (.+) tab →$/, "Abrir en la pestaña $1 →"], [/^(\d+) passages$/, "$1 pasajes"],
+  [/^No installed commentary or work comments on (.+)\. $/, "Ningún comentario u obra instalada comenta $1. "], [/^Could not open the book: (.+)$/, "No se pudo abrir el libro: $1"], [/^Bookmarked (.+)$/, "Marcado: $1"], [/^Switched to (.+)$/, "Cambiado a $1"],
   [/^Text size (\d+)px$/, "Tamaño del texto $1 px"], [/^Bookmark (.+)$/, "Marcar $1"], [/^Note · (.+)$/, "Nota · $1"],
   [/^Cross references · (.+)$/, "Referencias cruzadas · $1"], [/^Compare · (.+)$/, "Comparar · $1"],
   [/^Find all (\d[\d,]*) verses$/, "Ver los $1 versículos"], [/^(\d[\d,]*) verses?( with (.+))?$/, (m, n, w, s) => `${n} versículo${n === "1" ? "" : "s"}${s ? " con " + s : ""}`],
