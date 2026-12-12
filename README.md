@@ -10,7 +10,7 @@
 | **Mac** | [**Download Rust-Sword-Mac.dmg**](https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Mac.dmg), drag Rust-Sword to Applications. The first time, open it, then go to **System Settings → Privacy & Security → Open Anyway**. |
 | **Browser** | Nothing to install: **https://garridolecca.github.io/rust-sword/** |
 
-Step-by-step page with screenshots-free instructions: **https://garridolecca.github.io/rust-sword/download.html**
+Step-by-step install page: **https://garridolecca.github.io/rust-sword/download.html**
 
 ## What you can do
 
