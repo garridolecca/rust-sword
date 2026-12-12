@@ -1948,6 +1948,11 @@ async function boot() {
   $("#status-platform").textContent = { desktop: "Desktop", android: "Android", web: "Web · WebAssembly" }[platform];
   if (platform !== "web") $("#get-app")?.remove();
   document.documentElement.classList.add(`platform-${platform}`);
+  // installed web app (iPad / iPhone home screen): offline support
+  if (platform === "web" && "serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("sw.js").catch((e) => console.warn("service worker", e));
+  }
+  if (matchMedia("(display-mode: standalone)").matches || navigator.standalone) document.documentElement.classList.add("standalone");
   setMobileView("bible");
   if (isPhone()) $("#go-input").placeholder = "Passage (jn 3:16) or search…";
   const saved = await loadUser();

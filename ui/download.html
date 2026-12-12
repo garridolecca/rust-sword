@@ -49,7 +49,7 @@
 <body>
 <main>
   <div class="brand"><img src="favicon.svg" alt="" /><b>Rust-Sword</b></div>
-  <h1>Free Bible study for your computer and phone</h1>
+  <h1>Free Bible study for your computer, phone and iPad</h1>
   <p class="lede">KJV with Strong's, Matthew Henry, Calvin, Ryle and 77 more Puritan and Reformed commentaries, a dictionary, cross references, notes and highlights. Free and open source.</p>
 
   <div class="card">
@@ -57,6 +57,7 @@
       <button id="t-win" data-os="win">Windows</button>
       <button id="t-mac" data-os="mac">Mac</button>
       <button id="t-android" data-os="android">Android</button>
+      <button id="t-ios" data-os="ios">iPad / iPhone</button>
     </div>
 
     <section id="win" hidden>
@@ -92,6 +93,22 @@
       </details>
     </section>
 
+    <section id="ios" hidden>
+      <a class="big" href="./">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
+        Open Rust-Sword in Safari
+      </a>
+      <div class="meta">iPad and iPhone · iPadOS / iOS 16.4 or later · works offline after first use</div>
+      <ol>
+        <li>Open <b>garridolecca.github.io/rust-sword</b> in <b>Safari</b> on your iPad or iPhone (the button above).</li>
+        <li>Tap the <b>Share</b> button <span aria-hidden="true">(the square with an arrow)</span>, then <b>Add to Home Screen</b>.</li>
+        <li>Tap <b>Add</b>. Rust-Sword appears on your home screen and opens full screen, like any app.</li>
+      </ol>
+      <details><summary>Is this the same as the App Store version?</summary>
+        <p>It's the same app, with all its features: Bibles, commentaries, hymns, notes and Google Drive sync. A native App Store version needs an Apple developer account and is planned.</p>
+      </details>
+    </section>
+
     <section id="android" hidden>
       <a class="big" href="https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Android.apk">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
@@ -122,15 +139,16 @@
   const ua = navigator.userAgent;
   const isMac = /Macintosh|Mac OS X/.test(ua) && !/iPhone|iPad/.test(ua);
   const isAndroid = /Android/i.test(ua);
+  const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   function show(os) {
-    for (const k of ["win", "mac", "android"]) {
+    for (const k of ["win", "mac", "android", "ios"]) {
       document.getElementById(k).hidden = os !== k;
       document.getElementById("t-" + k).classList.toggle("on", os === k);
     }
   }
   document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => show(b.dataset.os)));
   const h = location.hash.slice(1);
-  show(h === "mac" ? "mac" : h === "android" ? "android" : h === "windows" ? "win" : isAndroid ? "android" : isMac ? "mac" : "win");
+  show(h === "mac" ? "mac" : h === "android" ? "android" : h === "ios" || h === "ipad" ? "ios" : h === "windows" ? "win" : isIOS ? "ios" : isAndroid ? "android" : isMac ? "mac" : "win");
 </script>
 </body>
 </html>

@@ -28,4 +28,7 @@ api = dist / "api.js"
 a = api.read_text(encoding="utf-8")
 a = a.replace("fetch(`data/${name}`)", "fetch(`data/${name}?v=" + stamp + "`)")
 api.write_text(a, encoding="utf-8")
+sw = dist / "sw.js"
+if sw.exists():
+    sw.write_text(sw.read_text(encoding="utf-8").replace('const VERSION = "dev";', f'const VERSION = "{stamp}";'), encoding="utf-8")
 print(f"stamped dist with v={stamp}")

@@ -8,6 +8,8 @@
 |---|---|
 | **Windows** | [**Download Rust-Sword-Windows-Setup.exe**](https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Windows-Setup.exe), open it, click *Install*. If Windows says "Windows protected your PC", click **More info → Run anyway**. |
 | **Mac** | [**Download Rust-Sword-Mac.dmg**](https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Mac.dmg), drag Rust-Sword to Applications. The first time, open it, then go to **System Settings → Privacy & Security → Open Anyway**. |
+| **Android** | [**Download Rust-Sword-Android.apk**](https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Android.apk), open it, allow *install unknown apps* for your browser, tap *Install*. |
+| **iPad / iPhone** | Open **https://garridolecca.github.io/rust-sword/** in Safari → **Share → Add to Home Screen**. It runs full screen and offline like any app. |
 | **Browser** | Nothing to install: **https://garridolecca.github.io/rust-sword/** |
 
 Step-by-step install page: **https://garridolecca.github.io/rust-sword/download.html**
