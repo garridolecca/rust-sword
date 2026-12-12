@@ -23,6 +23,18 @@ jobs:
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
       - run: cargo install tauri-cli --version "^2" --locked
+      - name: Google sign-in config (from repository secrets)
+        shell: bash
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          if [ -n "$GOOGLE_CLIENT_ID" ]; then
+            printf 'export const GOOGLE = { clientId: "%s", clientSecret: "%s" };
+' "$GOOGLE_CLIENT_ID" "$GOOGLE_CLIENT_SECRET" > ui/config.js
+          else
+            echo "::warning::GOOGLE_CLIENT_ID not set: Drive sync will show 'not configured'"
+          fi
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

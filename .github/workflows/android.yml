@@ -20,6 +20,18 @@ jobs:
         run: |
           cargo install tauri-cli --version "^2" --locked
           curl -sSf https://rustwasm.github.io/wasm-pack/installer/init.sh | sh
+      - name: Google sign-in config (from repository secrets)
+        shell: bash
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          if [ -n "$GOOGLE_CLIENT_ID" ]; then
+            printf 'export const GOOGLE = { clientId: "%s", clientSecret: "%s" };
+' "$GOOGLE_CLIENT_ID" "$GOOGLE_CLIENT_SECRET" > ui/config.js
+          else
+            echo "::warning::GOOGLE_CLIENT_ID not set: Drive sync will show 'not configured'"
+          fi
       - name: Web assets (UI + data + WebAssembly engine)
         run: ./tools/build_web.sh
       - name: Generate the Android project
