@@ -943,7 +943,8 @@ function renderSettings(body) {
     <div class="setting"><label>Strong's numbers<small>KJV only</small></label>${opt("strongs", [["off", "Hidden"], ["hover", "On hover"], ["inline", "Always shown"]])}</div>
     <div class="setting" id="sync-section"></div>
     <div class="setting"><label>Your data<small>Notes, highlights, bookmarks</small></label><span style="display:flex;gap:6px"><button class="btn ghost" id="export-user">Export</button><button class="btn ghost" id="import-user">Import</button></span></div>
-    <p class="muted" style="font-size:12px">${platform === "desktop" ? "Saved in your app-data folder." : platform === "android" ? "Saved on this phone. Export it to keep a backup or move it to another device." : "Saved in this browser (local storage). Export it to keep a backup or move it to the desktop app."}</p>`;
+    <p class="muted" style="font-size:12px">${platform === "desktop" ? "Saved in your app-data folder." : platform === "android" ? "Saved on this phone. Export it to keep a backup or move it to another device." : "Saved in this browser (local storage). Export it to keep a backup or move it to the desktop app."}</p>
+    <p class="settings-foot">Rust-Sword v${esc(S.info.version)} · ${{ desktop: "Desktop", android: "Android", web: "Web" }[platform]} · <a href="#" data-drawer-open="about">About</a> · <a href="#" data-external="https://github.com/garridolecca/rust-sword/releases">What's new</a></p>`;
 }
 
 function renderAbout(body) {
@@ -1219,6 +1220,8 @@ function bindEvents() {
     $("#tooltip").hidden = true; $("#tooltip").dataset.for = "";
     if (!e.target.closest("#book-picker, #ref-btn")) $("#book-picker").hidden = true;
     if (!e.target.closest("#verse-menu")) $("#verse-menu").hidden = true;
+    const dop = e.target.closest("[data-drawer-open]");
+    if (dop) { e.preventDefault(); S.drawer = null; return openDrawer(dop.dataset.drawerOpen); }
     const sy = e.target.closest("[data-sync]");
     if (sy) { e.preventDefault(); return syncAction(sy.dataset.sync); }
     if (e.target.closest("#sync-btn")) return SYNC.state === "error" || SYNC.state === "offline" ? runSync() : openDrawer("settings");
