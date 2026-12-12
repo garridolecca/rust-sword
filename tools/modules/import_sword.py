@@ -1,0 +1,137 @@
+"""Import public-domain SWORD commentary modules (CrossWire) as Rust-Sword modules.
+
+    python -I tools/modules/import_sword.py            # all in SWORD_MODULES
+    python -I tools/modules/import_sword.py MHC Burkitt
+
+Each SWORD entry is attached to a verse; consecutive verses that share one entry
+become one section [first verse, last verse]. Markup (OSIS / ThML / GBF) is
+reduced to the app's small HTML subset, with Scripture references linked.
+"""
+import html as htmlmod
+import json
+import re
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+sys.stdout.reconfigure(encoding="utf-8")
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import export_modules as E  # noqa: E402
+import sword_reader  # noqa: E402
+
+RAW = E.ROOT / "data-raw" / "sword"
+OSIS = ("Gen Exod Lev Num Deut Josh Judg Ruth 1Sam 2Sam 1Kgs 2Kgs 1Chr 2Chr Ezra Neh Esth Job Ps Prov Eccl Song Isa Jer Lam "
+        "Ezek Dan Hos Joel Amos Obad Jonah Mic Nah Hab Zeph Hag Zech Mal Matt Mark Luke John Acts Rom 1Cor 2Cor Gal Eph Phil Col "
+        "1Thess 2Thess 1Tim 2Tim Titus Phlm Heb Jas 1Pet 2Pet 1John 2John 3John Jude Rev").split()
+OSIS_IDX = {o: i + 1 for i, o in enumerate(OSIS)}
+URL = "https://www.crosswire.org/ftpmirror/pub/sword/packages/rawzip/{}.zip"
+
+# SWORD name -> (module id, name, tab label, author, year, era)
+SWORD_MODULES = {
+    "MHC": ("henry-complete", "Matthew Henry's Complete Commentary on the Whole Bible", "Henry (complete)", "Matthew Henry", 1710, "Puritans"),
+    "Burkitt": ("burkitt", "Burkitt's Expository Notes on the New Testament", "Burkitt", "William Burkitt", 1700, "Puritans"),
+    "Lightfoot": ("lightfoot-hebraica", "John Lightfoot, Commentary from the Talmud and Hebraica", "Lightfoot", "John Lightfoot", 1658, "Puritans"),
+    "Wesley": ("wesley-notes", "John Wesley's Notes on the Bible", "Wesley", "John Wesley", 1765, "18th century"),
+    "Clarke": ("clarke", "Adam Clarke's Commentary on the Bible", "Clarke", "Adam Clarke", 1831, "19th century"),
+    "KD": ("keil-delitzsch", "Keil & Delitzsch, Commentary on the Old Testament", "Keil-Delitzsch", "C. F. Keil & F. Delitzsch", 1866, "19th century"),
+    "Catena": ("catena-aurea", "Catena Aurea: the Gospels from the Church Fathers (Thomas Aquinas)", "Catena Aurea", "Thomas Aquinas (compiler)", 1264, "Church Fathers & Medieval"),
+}
+
+
+def fetch(name):
+    d = RAW / name
+    if not d.exists():
+        z = RAW / f"{name}.zip"
+        if not z.exists():
+            urllib.request.urlretrieve(URL.format(name), z)
+        with zipfile.ZipFile(z) as zf:
+            zf.extractall(d)
+    conf = next((d / "mods.d").glob("*.conf")).read_text(encoding="utf-8", errors="replace")
+    get = lambda k, default="": (re.search(rf"^{k}=(.*)$", conf, re.M) or [None, default])[1].strip()
+    path = d / get("DataPath").lstrip("./")
+    return path, get("ModDrv"), get("SourceType", "Plain"), get("DistributionLicense", "?")
+
+
+def osis_vid(ref):
+    m = re.match(r"(\w+)\.(\d+)(?:\.(\d+))?", ref)
+    if not m or m.group(1) not in OSIS_IDX:
+        return None
+    return E.vid(OSIS_IDX[m.group(1)], int(m.group(2)), int(m.group(3) or 1))
+
+
+def to_html(t, source):
+    t = re.sub(r"<note\b.*?</note>", "", t, flags=re.S)
+    # Scripture links
+    def osis_ref(m):
+        v = osis_vid(m.group(1).split("-")[0].split(":")[-1])
+        return f'<a data-ref="{v}">{m.group(2)}</a>' if v else m.group(2)
+    t = re.sub(r'<reference[^>]*osisRef="([^"]+)"[^>]*>(.*?)</reference>', osis_ref, t, flags=re.S)
+    def thml_ref(m):
+        found = E.bibleref.find_refs(m.group(1))
+        if not found:
+            return m.group(2)
+        b, c, v, _ = found[0]
+        return f'<a data-ref="{E.vid(b, c, max(v, 1))}">{m.group(2)}</a>'
+    t = re.sub(r'<scripRef[^>]*passage="([^"]+)"[^>]*>(.*?)</scripRef>', thml_ref, t, flags=re.S)
+    # emphasis and headings
+    t = re.sub(r'<hi type="(italic|emphasis)"[^>]*>(.*?)</hi>', r"<i>\2</i>", t, flags=re.S)
+    t = re.sub(r'<hi type="bold"[^>]*>(.*?)</hi>', r"<b>\1</b>", t, flags=re.S)
+    t = re.sub(r"<title\b[^>]*>(.*?)</title>", r"</p><p><b>\1</b></p><p>", t, flags=re.S)
+    t = re.sub(r"<(lb|br)\b[^>]*/?>", "</p><p>", t)
+    t = re.sub(r"</?(div|p|lg|l)\b[^>]*>", "</p><p>", t)
+    t = re.sub(r"<(?!/?(?:p|b|i|a)\b)[^>]+>", "", t)  # drop the rest
+    t = re.sub(r"\s+", " ", t)
+    t = re.sub(r"(<p>\s*</p>)+", "", "<p>" + t + "</p>")
+    t = re.sub(r"<p>\s*", "<p>", t).replace(" </p>", "</p>")
+    return t
+
+
+def import_module(name, counts):
+    mid, title, short, author, year, era = SWORD_MODULES[name]
+    path, drv, source, lic = fetch(name)
+    if "Public Domain" not in lic:
+        print(f"{name}: skipped (license: {lic})")
+        return None
+    wide = drv.endswith("4")
+    secs = []
+    for testament, books in (("ot", range(1, 40)), ("nt", range(40, 67))):
+        if not sword_reader.has_testament(path, testament):
+            continue
+        prev_key, cur = None, None
+        for v, key, text in sword_reader.entries(path, testament, books, counts, wide=wide):
+            if key == prev_key and cur and cur[0] // 1000 == v // 1000:
+                cur[1] = v  # same entry continues over the next verse
+                continue
+            if cur:
+                secs.append(cur)
+            cur = [v, v, text]
+            prev_key = key
+        if cur:
+            secs.append(cur)
+    out = []
+    for start, end, text in secs:
+        h = to_html(text, source)
+        if len(re.sub(r"<[^>]+>", "", h).strip()) < 3:
+            continue
+        out.append([start, end, h, f"{title}"])
+    meta = {"name": title, "short": short, "author": author, "kind": "verse", "era": era, "year": year,
+            "titles": [title], "license": "Public domain",
+            "source": f"CrossWire SWORD module {name} (public domain)"}
+    m = E.write_module(mid, meta, out)
+    print(f"{name} -> {mid}: {len(out)} sections, {len(m['books'])} books, {m['size'] / 1e6:.1f} MB")
+    return m
+
+
+if __name__ == "__main__":
+    want = [a for a in sys.argv[1:] if not a.startswith("--")] or list(SWORD_MODULES)
+    kjv, counts = E.load_kjv()
+    counts = {b: [counts[b][c] for c in sorted(counts[b])] for b in counts}
+    reg_path = E.OUT / "registry.json"
+    reg = json.loads(reg_path.read_text(encoding="utf-8"))
+    for name in want:
+        m = import_module(name, counts)
+        if m:
+            reg["modules"] = [x for x in reg["modules"] if x["abbr"] != m["abbr"]] + [m]
+            reg_path.write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
