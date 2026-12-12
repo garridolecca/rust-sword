@@ -7,7 +7,7 @@
 // is never touched: those containers carry data-noi18n (or are listed in
 // CONTENT below).
 
-const CONTENT = "#bible-text, .reader-body, #reader-title, #reader-author, .comm-sec > p, .outline-body > p, .dict-entry, .lex-row div, .lemma, .lex-xlit, .cmp-item div, .hit div, .list-item p, .xref span, textarea, .tooltip .tt-text, [data-noi18n]";
+const CONTENT = "#bible-text, .reader-body, #reader-title, #reader-author, .comm-sec > p, .outline-body > p, .dict-entry, .lex-row div, .lemma, .lex-xlit, .cmp-item div, .hit div, .list-item p, .xref span, textarea, .tooltip .tt-text, .vs-text, .vs-comm p, .vs-word .lemma, .vs-word .en, .vs-word .def, .vs-note, .topic-body, .topic-title, .illus blockquote, .illus-point, .note-prev, #pr-text, .sermon-item small, [data-noi18n]";
 
 const ES = {
   // top bar & navigation
@@ -116,7 +116,8 @@ const ES = {
   "Today": "Hoy", "Today: daily reading and Bible plan": "Hoy: lectura diaria y plan bíblico", "Morning": "Mañana", "Evening": "Noche",
   "Previous reading": "Lectura anterior", "Next reading": "Lectura siguiente", "Reading plan": "Plan de lectura",
   "Read aloud is not available on this device.": "La lectura en voz alta no está disponible en este dispositivo.",
-  "Hymns": "Himnos", "Remove all": "Quitar todos", "Update now": "Actualizar ahora", "Updates": "Actualizaciones", "Install automatically": "Instalar automáticamente",
+  "Hymns": "Himnos", "Remove all": "Quitar todos",
+  "This verse": "Este versículo", "Topics": "Temas", "Illustrations": "Ilustraciones", "Sermon": "Sermón", "Prayer": "Oración", "Sermon builder": "Preparar sermón", "Prayer list": "Lista de oración", "Text": "Texto", "Original words": "Palabras originales", "Commentaries & works": "Comentarios y obras", "Hymns on this verse": "Himnos sobre este versículo", "Your study": "Tu estudio", "Write a note": "Escribir una nota", "Read in full →": "Leer completo →", "Compare side by side": "Comparar lado a lado", "Side by side": "Lado a lado", "Open hymns →": "Abrir himnos →", "＋ Point": "＋ Punto", "＋ This verse": "＋ Este versículo", "＋ Note": "＋ Nota", "Export to Word": "Exportar a Word", "Copy text": "Copiar texto", "Delete": "Eliminar", "Add": "Agregar", "Praying": "Orando", "Answered": "Respondidas", "Prayer request…": "Petición de oración…", "Keep offline": "Guardar sin conexión", "✓ Offline": "✓ Sin conexión", "Keep every installed module offline": "Guardar todos los módulos sin conexión", "By meaning": "Por significado", "In commentaries & works": "En comentarios y obras", "Stop": "Detener", "Keep reading": "Seguir leyendo", "High contrast": "Alto contraste", "Easy to read (dyslexia-friendly)": "Fácil de leer (apto para dislexia)", "Whole Bible in a year": "Toda la Biblia en un año", "Whole Bible in two years": "Toda la Biblia en dos años", "New Testament in 90 days": "Nuevo Testamento en 90 días", "The Gospels in 30 days": "Los Evangelios en 30 días", "Psalms & Proverbs monthly": "Salmos y Proverbios cada mes", "Switch": "Cambiar", "Keyboard shortcuts": "Atajos de teclado", "Search by meaning": "Buscar por significado", "Search commentaries & works": "Buscar en comentarios y obras", "Read this chapter aloud": "Leer este capítulo en voz alta", "Present this verse full screen": "Presentar este versículo en pantalla completa", "Share this verse as an image": "Compartir este versículo como imagen", "Add this verse to my sermon": "Agregar este versículo a mi sermón", "Open sermon builder": "Abrir preparación de sermón", "Today & reading plans": "Hoy y planes de lectura", "Note on this verse": "Nota en este versículo", "Image saved.": "Imagen guardada.", "＋ Sermon": "＋ Sermón", "＋ Add to sermon": "＋ Agregar al sermón", "Update now": "Actualizar ahora", "Updates": "Actualizaciones", "Install automatically": "Instalar automáticamente",
   "Check for updates": "Buscar actualizaciones", "Checking for updates…": "Buscando actualizaciones…", "Installing…": "Instalando…",
   "Downloading in the background": "Descargando en segundo plano", "Downloading": "Descargando",
   "Downloading the update… When it finishes, tap it and choose Install.": "Descargando la actualización… Cuando termine, tócala y elige Instalar.", "Show all tabs": "Mostrar todas las pestañas", "Fewer tabs": "Menos pestañas",
@@ -128,6 +129,10 @@ const ES = {
 // phrases with variable parts
 const ES_PATTERNS = [
   [/^Copied (.+)$/, "Copiado: $1"],
+  [/^Study · (.+)$/, "Estudio · $1"], [/^Added to “(.+)”\.$/, "Agregado a “$1”."], [/^(\d+) speak to this verse$/, "$1 hablan de este versículo"],
+  [/^Topics that cite (.+)$/, "Temas que citan $1"], [/^Verses closest in meaning to “(.+)”$/, "Versículos más cercanos en significado a “$1”"],
+  [/^Go to (.+)$/, "Ir a $1"], [/^Search the Bible for “(.+)”$/, "Buscar en la Biblia “$1”"], [/^Search by meaning: “(.+)”$/, "Buscar por significado: “$1”"],
+  [/^Link to (.+)$/, "Vincular a $1"], [/^Illustrations · (.+)$/, "Ilustraciones · $1"],
   [/^Restored from (Google Drive|the backup): (.+)\.$/, (m, w, list) => `Restaurado desde ${w === "Google Drive" ? "Google Drive" : "la copia"}: ${list.replace(/\bnotes?\b/g, "notas").replace(/\bhighlights?\b/g, "resaltados").replace(/\bbookmarks?\b/g, "marcadores").replace(/\bmodules?\b/g, "módulos").replace("your settings", "tu configuración").replace(/, /g, ", ")}.`],
   [/^Replace your current notes and settings on all devices with the backup from (.+)\?$/, "¿Reemplazar tus notas y configuración en todos tus dispositivos con la copia del $1?"], [/^Remove (.+)\?$/, "¿Quitar $1?"], [/^Removed (\d+) modules\.$/, "$1 módulos quitados."],
   [/^Remove all (\d+) installed (commentaries|works)\?$/, (m, n, k) => `¿Quitar los ${n} ${k === "works" ? "obras" : "comentarios"} instalados?`], [/^Rust-Sword (\S+) is up to date\.$/, "Rust-Sword $1 está al día."],

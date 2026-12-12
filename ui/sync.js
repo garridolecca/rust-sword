@@ -69,6 +69,9 @@ function items(U) {
   for (const b of U.bookmarks || []) out[`b:${b.id}`] = { text: b.text || "", added: b.added || 0 };
   for (const [d, t] of Object.entries(U.plan?.done || {})) out[`p:${d}`] = t;
   if (U.plan?.start) out.ps = U.plan.start;
+  if (U.plan?.kind) out.pk = U.plan.kind;
+  for (const x of U.sermons || []) out[`sm:${x.id}`] = x;
+  for (const x of U.prayers || []) out[`pr:${x.id}`] = x;
   for (const m of U.modules || []) out[`m:${m.abbr}`] = m;
   for (const [k, v] of Object.entries(U.settings || {})) if (!LOCAL_SETTINGS.includes(k) && v !== undefined) out[`s:${k}`] = v;
   if (U.last?.book) out.pos = { book: U.last.book, chapter: U.last.chapter, verse: U.last.verse, bibles: U.last.bibles };
@@ -76,9 +79,9 @@ function items(U) {
 }
 
 function applyItems(U, it) {
-  U.notes = {}; U.highlights = {}; U.bookmarks = []; U.modules = [];
+  U.notes = {}; U.highlights = {}; U.bookmarks = []; U.modules = []; U.sermons = []; U.prayers = [];
   U.plan = { ...(U.plan || {}), done: {} };
-  delete U.plan.start;
+  delete U.plan.start; delete U.plan.kind;
   const local = Object.fromEntries(LOCAL_SETTINGS.filter((k) => k in (U.settings || {})).map((k) => [k, U.settings[k]]));
   // settings: an older all-in-one "s" first, then one key per setting, then this device's own
   const synced = Object.fromEntries(Object.entries(it).filter(([k]) => k.startsWith("s:")).map(([k, v]) => [k.slice(2), v]));
@@ -88,6 +91,9 @@ function applyItems(U, it) {
     if (k === "s" || kind === "s") continue;
     else if (k === "pos") U.last = { ...(U.last || {}), ...v };
     else if (k === "ps") U.plan.start = v;
+    else if (k === "pk") U.plan.kind = v;
+    else if (kind === "sm") U.sermons.push(v);
+    else if (kind === "pr") U.prayers.push(v);
     else if (kind === "n") U.notes[id] = { text: v.text, updated: Date.now() };
     else if (kind === "h") U.highlights[id] = v;
     else if (kind === "b") U.bookmarks.push({ id: +id, text: v.text, added: v.added });
@@ -281,6 +287,7 @@ export function summarize(it) {
     const kind = k.split(":")[0];
     if (kind === "n") n.notes++; else if (kind === "h") n.highlights++; else if (kind === "b") n.bookmarks++;
     else if (kind === "m") n.modules++; else if (kind === "s") n.settings++; else if (kind === "p") n.plan++;
+    else if (kind === "sm") n.sermons = (n.sermons || 0) + 1; else if (kind === "pr") n.prayers = (n.prayers || 0) + 1;
   }
   return n;
 }

@@ -57,6 +57,8 @@
         <button data-drawer="bookmarks" title="Bookmarks"><svg><use href="#i-bookmark"/></svg><span>Marks</span></button>
         <button data-drawer="notes" title="Notes &amp; highlights"><svg><use href="#i-note"/></svg><span>Notes</span></button>
         <button data-drawer="plan" title="Today: daily reading and Bible plan"><svg><use href="#i-calendar"/></svg><span>Today</span></button>
+        <button data-drawer="sermon" title="Sermon & lesson builder"><svg><use href="#i-note"/></svg><span>Sermon</span></button>
+        <button data-drawer="prayer" title="Prayer list"><svg><use href="#i-bookmark"/></svg><span>Prayer</span></button>
         <div class="rail-spacer"></div>
         <button class="d-only" data-drawer="about" title="About"><svg><use href="#i-info"/></svg><span>About</span></button>
       </nav>
@@ -96,9 +98,12 @@
       <!-- ============ study panel ============ -->
       <section class="panel study-panel" id="study-panel">
         <div class="tabs" id="study-tabs" role="tablist">
+          <button data-tab="verse" title="Everything on the selected verse: texts, original words, commentaries, cross references, hymns and your notes">This verse</button>
           <button data-tab="commentary">Commentary</button>
           <button data-tab="works" title="Sermons &amp; treatises by Puritans and Reformers, indexed by passage">Works</button>
           <button data-tab="xrefs">Cross-refs</button>
+          <button data-tab="topics" title="Nave's and Torrey's topical Bibles">Topics</button>
+          <button data-tab="illus" title="Spurgeon's illustrations on this verse">Illustrations</button>
           <button data-tab="hymns">Hymns</button>
           <button data-tab="lexicon">Lexicon</button>
           <button data-tab="dictionary">Dictionary</button>
@@ -137,7 +142,7 @@
   <div class="popover book-picker" id="book-picker" hidden></div>
   <div class="popover verse-menu" id="verse-menu" hidden></div>
   <div class="tooltip" id="tooltip" hidden></div>
-  <div class="sel-bar" id="sel-bar" hidden><button data-cp="copy">Copy</button><button data-cp="cite">Copy with citation</button></div>
+  <div class="sel-bar" id="sel-bar" hidden><button data-cp="copy">Copy</button><button data-cp="cite">Copy with citation</button><button data-cp="sermon">＋ Sermon</button></div>
   <div class="loading" id="loading" hidden><div class="spinner"></div><span id="loading-msg">Loading…</span></div>
 
   <!-- ============ icon sprite ============ -->

@@ -529,3 +529,97 @@ html.standalone .statusbar { padding-bottom: env(safe-area-inset-bottom, 0px); h
 
 .backup-row { display: flex; justify-content: space-between; padding: 4px 0; font-size: 13px; border-bottom: 1px solid var(--border); }
 #sync-backups { margin-top: 8px; }
+
+/* ---- This verse */
+.vs-sec { margin: 0 0 18px; }
+.vs-sec h4 { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); margin: 0 0 8px; display: flex; gap: 8px; align-items: baseline; }
+.vs-sec h4 small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.vs-text { margin: 0 0 8px; line-height: 1.6; }
+.vs-text b { font-size: 11px; color: var(--accent-text); margin-right: 6px; }
+.vs-text > div { display: inline; }
+.vs-words { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; }
+.vs-word { text-align: left; border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; display: flex; flex-direction: column; gap: 2px; background: var(--surface); }
+.vs-word:hover { border-color: var(--accent); }
+.vs-word .lemma { font-family: "SBL Hebrew", "Times New Roman", serif; font-size: 18px; }
+.vs-word small, .vs-word .def { font-size: 11.5px; color: var(--text-3); }
+.vs-word .en { font-size: 12.5px; }
+.vs-comm { border-left: 3px solid var(--accent); padding: 2px 0 2px 10px; margin: 0 0 12px; }
+.vs-comm header { display: flex; gap: 8px; align-items: baseline; }
+.vs-comm header small { color: var(--text-3); font-size: 11.5px; }
+.vs-comm p { margin: 4px 0; font-size: .95em; line-height: 1.55; }
+.vs-hymn { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 3px 0; }
+.vs-hymn small { color: var(--text-3); }
+.vs-note { background: var(--surface-2, rgba(127,127,127,.08)); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: 14px; }
+.vs-actions { display: flex; gap: 4px; }
+.btn.sm { padding: 3px 8px; font-size: 12px; min-height: 0; }
+.hl-row button.on { outline: 2px solid var(--text); outline-offset: 1px; }
+/* ---- commentators side by side */
+.side-toggle { font-size: 12.5px; margin: 0 0 8px; color: var(--text-2); }
+.comm-side { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr); gap: 14px; overflow-x: auto; }
+.side-col { min-width: 0; font-size: .95em; }
+
+/* ---- high-contrast theme and easy-to-read font */
+:root[data-theme="contrast"] {
+  --bg: #000; --chrome: #000; --panel: #000; --panel-2: #111; --border: #fff; --border-strong: #fff;
+  --text: #fff; --text-2: #fff; --text-3: #e6e6e6; --accent: #ffd400; --accent-soft: #333000; --accent-text: #ffd400;
+  --red-letter: #ff6b6b; --verse-num: #ffd400; --sel: #333; --sel-border: #ffd400;
+  --hl-yellow: #6b5a00; --hl-green: #0f5a24; --hl-blue: #123f80; --hl-pink: #7a1745; --hl-orange: #7a3c00;
+}
+.font-readable body, .font-readable .bible-text, .font-readable .study-body { font-family: "Atkinson Hyperlegible", Verdana, system-ui, sans-serif !important; letter-spacing: .01em; word-spacing: .06em; line-height: 1.75; }
+
+/* ---- topics and illustrations */
+.topic-title { margin: 6px 0 4px; font-size: 1.35em; }
+.topic-src { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); margin: 14px 0 6px; }
+.topic-body { line-height: 1.6; font-size: calc(14.5px * var(--ss, 1)); }
+.topic-body ul { margin: 4px 0 8px; padding-left: 20px; }
+.topic-body a[data-ref] { color: var(--accent-text); cursor: pointer; }
+.term-chips button.on { background: var(--accent); color: #fff; }
+.illus { border-bottom: 1px solid var(--border); padding: 10px 0; font-size: calc(14.5px * var(--ss, 1)); }
+.illus header { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+.illus-point { margin: 4px 0; color: var(--text-2); font-style: italic; }
+.illus blockquote { margin: 6px 0; padding-left: 10px; border-left: 3px solid var(--border-strong); line-height: 1.55; }
+
+/* ---- notes */
+.tag { color: var(--accent-text); background: var(--accent-soft); border-radius: 4px; padding: 0 4px; cursor: pointer; font-size: .92em; }
+.note-help { font-size: 11.5px; margin: 4px 0 8px; }
+.note-prev { font-size: 13px; color: var(--text-2); max-height: 4.6em; overflow: hidden; }
+.note-prev ul, .vs-note ul { margin: 2px 0; padding-left: 18px; }
+.notes-tools { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+
+/* ---- read aloud */
+.bible-text .verse.reading { background: var(--accent-soft); border-radius: 4px; box-shadow: 0 0 0 3px var(--accent-soft); }
+#read-bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 60; display: flex; gap: 10px; align-items: center;
+  background: var(--panel); border: 1px solid var(--border-strong); box-shadow: var(--shadow); border-radius: 999px; padding: 6px 8px 6px 14px; font-size: 13px; max-width: calc(100vw - 32px); flex-wrap: wrap; }
+
+/* ---- presentation */
+#present { position: fixed; inset: 0; z-index: 100; background: #0b1020; color: #fff; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 6vh 8vw; text-align: center; }
+#present[hidden] { display: none; }
+.pr-text { font-family: Georgia, "Times New Roman", serif; line-height: 1.35; max-width: 1400px; }
+.pr-ref { margin-top: 4vh; font: 600 clamp(16px, 2.2vw, 34px) system-ui, sans-serif; color: #ffd27a; }
+.pr-help { position: absolute; bottom: 14px; font-size: 12px; opacity: .45; }
+
+/* ---- command palette */
+#palette { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.35); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; }
+#palette[hidden] { display: none; }
+.pal-box { width: min(620px, calc(100vw - 32px)); background: var(--panel); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--shadow); overflow: hidden; }
+#pal-q { width: 100%; border: 0; border-bottom: 1px solid var(--border); padding: 14px 16px; font-size: 16px; background: transparent; color: var(--text); outline: none; }
+#pal-list { max-height: 50vh; overflow: auto; padding: 4px; }
+#pal-list button { display: block; width: 100%; text-align: left; padding: 8px 12px; border-radius: 8px; font-size: 14px; color: var(--text); }
+#pal-list button.on, #pal-list button:hover { background: var(--accent-soft); color: var(--accent-text); }
+
+/* ---- sermon builder and prayer list */
+.sermon-top { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.sermon-item { border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; background: var(--panel); }
+.sermon-item.t-heading { border-left: 4px solid var(--accent); }
+.sermon-item.t-verse { border-left: 4px solid var(--g-gospel); }
+.sermon-item.t-quote, .sermon-item.t-illus { border-left: 4px solid var(--g-poetry); }
+.si-head { display: flex; gap: 8px; align-items: center; font-size: 11.5px; }
+.si-type { text-transform: uppercase; letter-spacing: .05em; color: var(--text-3); }
+.si-btns { margin-left: auto; display: flex; gap: 2px; }
+.si-btns button { padding: 0 6px; color: var(--text-3); }
+.si-btns button:hover:not(:disabled) { color: var(--text); }
+.sermon-item textarea { width: 100%; border: 0; background: transparent; color: var(--text); resize: vertical; font: inherit; font-size: 13.5px; margin-top: 2px; }
+.sermon-item.t-heading textarea { font-weight: 700; font-size: 15px; }
+.sermon-add, .sermon-actions { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.prayer input[type=checkbox] { margin-top: 4px; }
+.prayer.answered p { text-decoration: line-through; color: var(--text-3); }

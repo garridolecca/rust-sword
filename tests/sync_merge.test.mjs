@@ -60,3 +60,15 @@ console.log("sync merge tests passed");
   assert.equal(ab.settings.lang, "es", "per-setting merge keeps B's change");
   console.log("restore tests passed");
 }
+
+// ---- sermons, prayers and the chosen plan travel too
+{
+  const a = user(); a.sermons = [{ id: "s1", title: "Romans 8", items: [{ id: "i1", type: "heading", text: "No condemnation" }] }];
+  a.prayers = [{ id: "p1", text: "For the church", added: 1, answered: 0 }]; a.plan = { kind: "nt90", done: { 0: 5 } };
+  track(a);
+  const b = user(); applyItems(b, snapshot(a).items);
+  assert.equal(b.sermons[0].items[0].text, "No condemnation", "sermon synced");
+  assert.equal(b.prayers[0].text, "For the church", "prayer synced");
+  assert.equal(b.plan.kind, "nt90", "plan kind synced");
+  console.log("sermon/prayer sync tests passed");
+}

@@ -60,3 +60,45 @@ def entries(path, testament, books, verse_counts, wide=True):
                 if t and t.strip():
                     yield (b * 1_000_000 + c * 1000 + v, key, t)
                 slot += 1
+
+
+def ld_entries(base, compressed=True):
+    """SWORD lexicon/dictionary (RawLD / zLD): yields (key, text).
+    base = path without extension (…/dict). idx: (offset u32, size u32) into .dat;
+    .dat holds 'KEY\r\n' then the text (RawLD) or a (block u32, entry u32) pointer (zLD)."""
+    base = Path(base)
+    idx = base.with_suffix(".idx").read_bytes()
+    dat = base.with_suffix(".dat").read_bytes()
+    if compressed:
+        zdx = base.with_suffix(".zdx").read_bytes()
+        zdt = base.with_suffix(".zdt").read_bytes()
+        blocks = {}
+
+    def block(n):
+        if n not in blocks:
+            off, size = struct.unpack_from("<II", zdx, n * 8)
+            raw = zlib.decompress(zdt[off:off + size])
+            count = struct.unpack_from("<I", raw, 0)[0]
+            ents = [struct.unpack_from("<II", raw, 4 + i * 8) for i in range(count)]
+            blocks.clear()
+            blocks[n] = (raw, ents)
+        return blocks[n]
+
+    for i in range(0, len(idx) - 7, 8):
+        off, size = struct.unpack_from("<II", idx, i)
+        rec = dat[off:off + size]
+        cut = rec.find(b"\n")
+        key = rec[:cut].rstrip(b"\r").decode("utf-8", "replace")
+        body = rec[cut + 1:]
+        if compressed:
+            if len(body) < 8:
+                continue
+            bn, en = struct.unpack_from("<II", body, 0)
+            raw, ents = block(bn)
+            if en >= len(ents):
+                continue
+            eo, es = ents[en]
+            text = raw[eo:eo + es].decode("utf-8", "replace").rstrip("\x00")
+        else:
+            text = body.decode("utf-8", "replace")
+        yield key, text
