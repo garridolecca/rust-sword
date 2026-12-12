@@ -25,7 +25,11 @@ pub use search::SearchOptions;
 pub struct ResourceMeta {
     pub abbr: String,
     pub name: String,
+    #[serde(default)]
     pub file: String,
+    /// tab label ("Gill", "Owen")
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub short: Option<String>,
     #[serde(default)]
     pub strongs: bool,
     /// commentaries: one file per book, `<stem>-<BB>.json`
@@ -690,7 +694,9 @@ fn sec_label(x: &Sec, book: u32) -> String {
 fn verse_hits(secs: &[Sec], target: u32, refs_kind: bool) -> (Vec<usize>, bool) {
     let mut exact: Vec<usize> =
         (0..secs.len()).filter(|&i| target >= secs[i].start && target <= secs[i].end && !is_whole(&secs[i])).collect();
-    exact.sort_by_key(|&i| (secs[i].end - secs[i].start, i));
+    // sermons preached on the verse first, then the most specific sections
+    let sermon = |i: usize| !secs[i].src.as_deref().is_some_and(|x| x.starts_with("Sermon"));
+    exact.sort_by_key(|&i| (refs_kind && sermon(i), secs[i].end - secs[i].start, i));
     if !exact.is_empty() {
         return (exact, false);
     }
