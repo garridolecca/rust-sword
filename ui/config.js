@@ -7,4 +7,5 @@
 export const GOOGLE = {
   clientId: "",
   clientSecret: "",
+  webClientId: "", // "Web application" client for the browser version (GitHub Pages)
 };

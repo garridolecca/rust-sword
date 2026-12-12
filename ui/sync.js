@@ -14,8 +14,50 @@ const SCOPE = "openid email https://www.googleapis.com/auth/drive.appdata";
 const LOCAL_SETTINGS = ["fontSize", "studyWidth", "showBible", "showStudy", "skipVersion"];
 
 const tauri = () => window.__TAURI__;
-export const syncSupported = () => !!tauri();
-export const syncConfigured = () => !!(GOOGLE.clientId && GOOGLE.clientSecret);
+const isWeb = () => !tauri();
+export const syncSupported = () => !!tauri() || !!GOOGLE.webClientId;
+export const syncConfigured = () => (tauri() ? !!(GOOGLE.clientId && GOOGLE.clientSecret) : !!GOOGLE.webClientId);
+
+// ------------------------------------------------------------------ web sign-in
+// Browsers use Google Identity Services (token pop-up). Tokens last an hour
+// and a new pop-up needs a click, so the web app asks for one when needed.
+const WEB_ACCOUNT = "rust-sword-google";
+const WEB_TOKEN = "rust-sword-google-token";
+let gisPromise = null;
+export function preloadWeb() { if (isWeb() && GOOGLE.webClientId) loadGis().catch(() => {}); }
+function loadGis() {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  return (gisPromise ||= new Promise((res, rej) => {
+    const sc = document.createElement("script");
+    sc.src = "https://accounts.google.com/gsi/client";
+    sc.async = true;
+    sc.onload = () => res();
+    sc.onerror = () => { gisPromise = null; rej(new Error("Could not load Google sign-in")); };
+    document.head.appendChild(sc);
+  }));
+}
+function webToken(prompt) {
+  const acct = JSON.parse(localStorage.getItem(WEB_ACCOUNT) || "null");
+  return new Promise((res, rej) => {
+    const client = window.google.accounts.oauth2.initTokenClient({
+      client_id: GOOGLE.webClientId, scope: SCOPE, prompt, login_hint: acct?.email || undefined,
+      callback: (r) => {
+        if (r.error) return rej(new Error(r.error_description || r.error));
+        const tok = { token: r.access_token, expires: Date.now() + (Number(r.expires_in) - 60) * 1000 };
+        try { sessionStorage.setItem(WEB_TOKEN, JSON.stringify(tok)); } catch {}
+        res(tok.token);
+      },
+      error_callback: (e) => rej(new Error(e?.type === "popup_closed" ? "Sign-in was cancelled." : e?.type === "popup_failed_to_open" ? "The browser blocked Google's sign-in pop-up; allow pop-ups for this site." : e?.message || e?.type || "sign-in failed")),
+    });
+    client.requestAccessToken();
+  });
+}
+function webCachedToken() {
+  try { const t = JSON.parse(sessionStorage.getItem(WEB_TOKEN) || "null"); if (t && Date.now() < t.expires) return t.token; } catch {}
+  return null;
+}
+/** Web only: get a fresh token after a user click (the cloud button). */
+export async function reauth() { await loadGis(); await webToken(""); }
 
 // ------------------------------------------------------------------ items
 function items(U) {
@@ -130,6 +172,14 @@ async function tokenRequest(params) {
 /** Sign in with Google in the system browser (loopback + PKCE). */
 export async function connect(openExternal) {
   if (!syncConfigured()) throw new Error("Google sign-in is not configured in this build.");
+  if (isWeb()) {
+    await loadGis();
+    const token = await webToken("consent");
+    let email = "";
+    try { email = (await (await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: `Bearer ${token}` } })).json()).email || ""; } catch {}
+    localStorage.setItem(WEB_ACCOUNT, JSON.stringify({ email }));
+    return { email };
+  }
   const t = tauri();
   const verifier = randomString(48);
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
@@ -151,6 +201,13 @@ export async function connect(openExternal) {
 }
 
 export async function disconnect() {
+  if (isWeb()) {
+    const t = webCachedToken();
+    try { if (t) window.google?.accounts?.oauth2?.revoke(t, () => {}); } catch {}
+    localStorage.removeItem(WEB_ACCOUNT);
+    try { sessionStorage.removeItem(WEB_TOKEN); } catch {}
+    return;
+  }
   await loadAuth();
   if (auth?.refresh_token) {
     try { await http("https://oauth2.googleapis.com/revoke?token=" + encodeURIComponent(auth.refresh_token), { method: "POST" }); } catch {}
@@ -160,11 +217,17 @@ export async function disconnect() {
 }
 
 export async function account() {
+  if (isWeb()) return JSON.parse(localStorage.getItem(WEB_ACCOUNT) || "null");
   const a = await loadAuth();
   return a?.refresh_token ? { email: a.email } : null;
 }
 
 async function accessToken() {
+  if (isWeb()) {
+    const t = webCachedToken();
+    if (t) return t;
+    throw Object.assign(new Error("Click the cloud icon to sync with Google Drive"), { needsClick: true });
+  }
   await loadAuth();
   if (!auth?.refresh_token) throw new Error("not connected");
   if (auth.access_token && Date.now() < auth.expires) return auth.access_token;
@@ -179,7 +242,10 @@ async function accessToken() {
 async function drive(path, opts = {}) {
   const token = await accessToken();
   const res = await http(`https://www.googleapis.com${path}`, { ...opts, headers: { ...(opts.headers || {}), Authorization: `Bearer ${token}` } });
-  if (res.status === 401 && auth) { auth.access_token = null; }
+  if (res.status === 401) {
+    if (auth) auth.access_token = null;
+    if (isWeb()) { try { sessionStorage.removeItem(WEB_TOKEN); } catch {} throw Object.assign(new Error("Click the cloud icon to sync"), { needsClick: true }); }
+  }
   if (!res.ok) throw new Error(`Google Drive: HTTP ${res.status}`);
   return res;
 }

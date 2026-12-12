@@ -62,7 +62,8 @@ function setSyncState(state, error = "") {
   b.hidden = !SYNC.account;
   b.dataset.state = state;
   b.title = { syncing: "Syncing with Google Drive…", ok: `Synced with Google Drive${SYNC.last ? " at " + new Date(SYNC.last).toLocaleTimeString() : ""}`,
-    error: `Sync problem: ${error}. Click to retry.`, offline: "Offline: changes will sync when you're back online" }[state] || "Google Drive sync";
+    error: `Sync problem: ${error}. Click to retry.`, offline: "Offline: changes will sync when you're back online",
+    auth: "Click to sync with Google Drive" }[state] || "Google Drive sync";
   if (S.drawer === "settings") renderSyncSection();
 }
 
@@ -79,6 +80,7 @@ async function runSync() {
       setSyncState("ok");
       if (changedLocal) await applyRemoteChanges();
     } catch (e) {
+      if (e.needsClick) { setSyncState("auth"); return; }
       console.warn("sync", e);
       setSyncState(navigator.onLine ? "error" : "offline", e.message);
     } finally {
@@ -100,6 +102,7 @@ async function applyRemoteChanges() {
 
 async function initSync() {
   if (!Sync.syncSupported()) return;
+  Sync.preloadWeb();
   SYNC.account = await Sync.account();
   setSyncState(SYNC.account ? "ok" : "off");
   if (!SYNC.account) return;
@@ -114,9 +117,10 @@ function renderSyncSection() {
   const el = $("#sync-section");
   if (!el) return;
   if (!Sync.syncSupported()) {
-    el.innerHTML = `<label>Google Drive sync<small>Available in the desktop and Android apps. In the browser, use Export / Import.</small></label>`;
+    el.innerHTML = `<label>Google Drive sync<small>Not available in this build. Use Export / Import.</small></label>`;
     return;
   }
+  Sync.preloadWeb();
   if (!Sync.syncConfigured()) {
     el.innerHTML = `<label>Google Drive sync<small>Not configured in this build yet.</small></label>`;
     return;
@@ -127,12 +131,15 @@ function renderSyncSection() {
     return;
   }
   const when = SYNC.last ? new Date(SYNC.last).toLocaleString() : "not yet";
-  el.innerHTML = `<label>Google Drive sync<small>Connected${SYNC.account.email ? " as " + esc(SYNC.account.email) : ""} · last synced ${esc(when)}${SYNC.state === "error" ? " · <b>" + esc(SYNC.error) + "</b>" : ""}</small></label>
+  el.innerHTML = `<label>Google Drive sync<small>Connected${SYNC.account.email ? " as " + esc(SYNC.account.email) : ""} · last synced ${esc(when)}${SYNC.state === "error" ? " · <b>" + esc(SYNC.error) + "</b>" : ""}${platform === "web" ? "<br>In the browser, Google asks you to click the cloud icon to sync again after about an hour." : ""}</small></label>
     <span style="display:flex;gap:6px"><button class="btn ghost" data-sync="now">${SYNC.state === "syncing" ? "Syncing…" : "Sync now"}</button><button class="btn ghost" data-sync="disconnect">Disconnect</button></span>`;
 }
 
 async function syncAction(what) {
-  if (what === "now") return runSync();
+  if (what === "now") {
+    if (SYNC.state === "auth") { try { await Sync.reauth(); } catch (e) { return toast(e.message); } }
+    return runSync();
+  }
   if (what === "disconnect") {
     await Sync.disconnect();
     SYNC.account = null; setSyncState("off");
@@ -1224,7 +1231,10 @@ function bindEvents() {
     if (dop) { e.preventDefault(); S.drawer = null; return openDrawer(dop.dataset.drawerOpen); }
     const sy = e.target.closest("[data-sync]");
     if (sy) { e.preventDefault(); return syncAction(sy.dataset.sync); }
-    if (e.target.closest("#sync-btn")) return SYNC.state === "error" || SYNC.state === "offline" ? runSync() : openDrawer("settings");
+    if (e.target.closest("#sync-btn")) {
+      if (SYNC.state === "auth") return Sync.reauth().then(runSync).catch((err) => toast(err.message));
+      return SYNC.state === "error" || SYNC.state === "offline" ? runSync() : openDrawer("settings");
+    }
     const ext = e.target.closest("[data-external]");
     if (ext) { e.preventDefault(); return openExternal(ext.dataset.external); }
     const oh = e.target.closest(".outline-head");

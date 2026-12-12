@@ -8,4 +8,5 @@ $file = Join-Path (Split-Path (Split-Path $PSScriptRoot)) "rust-sword-signing\go
 $c = Get-Content $file -Raw | ConvertFrom-Json
 $c.client_id | gh secret set GOOGLE_CLIENT_ID -R $repo
 $c.client_secret | gh secret set GOOGLE_CLIENT_SECRET -R $repo
-Write-Host "Done. GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET stored for $repo."
+if ($c.web_client_id) { $c.web_client_id | gh secret set GOOGLE_WEB_CLIENT_ID -R $repo }
+Write-Host "Done. GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and GOOGLE_WEB_CLIENT_ID stored for $repo."

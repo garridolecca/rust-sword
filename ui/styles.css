@@ -414,3 +414,4 @@ textarea.note:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--a
 #sync-section { flex-wrap: wrap; }
 
 .settings-foot { margin-top: 18px; font-size: 12.5px; color: var(--text-3); text-align: center; }
+.sync-btn[data-state="auth"]::after { background: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }

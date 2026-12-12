@@ -19,6 +19,16 @@ jobs:
       - run: cargo test -p rsword-core --release
       - run: node tests/sync_merge.test.mjs
       - run: curl -sSf https://rustwasm.github.io/wasm-pack/installer/init.sh | sh
+      - name: Google sign-in config for the browser (from repository secrets)
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+        run: |
+          if [ -n "$GOOGLE_WEB_CLIENT_ID" ]; then
+            printf 'export const GOOGLE = { clientId: "", clientSecret: "", webClientId: "%s" };
+' "$GOOGLE_WEB_CLIENT_ID" > ui/config.js
+          else
+            echo "::warning::GOOGLE_WEB_CLIENT_ID not set: web Drive sync will show 'not available'"
+          fi
       - run: ./tools/build_web.sh
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
