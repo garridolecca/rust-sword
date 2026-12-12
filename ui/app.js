@@ -368,7 +368,9 @@ function renderChips() {
   ).join("") + (S.bibles.length < S.info.bibles.length ? `<button class="chip add" id="add-bible" title="Add a parallel Bible"><svg><use href="#i-plus"/></svg>Parallel</button>` : "");
 }
 
-function selectVerse(v, { scroll = false } = {}) {
+function selectVerse(v, { scroll = false, fromNav = false } = {}) {
+  // clicking a verse leaves the Book outline and shows that verse's / chapter's comments
+  if (!fromNav && U.settings.commFilter === "book") U.settings.commFilter = U.settings.commFilterPrev || "verse";
   S.verse = v;
   $$("#bible-text .verse.sel").forEach((e) => e.classList.remove("sel"));
   const els = $$(`#bible-text .verse[data-v="${v}"]`);
@@ -522,7 +524,7 @@ async function renderCommentary(stale) {
     results.push(await rpc("commentary", { abbr: c.abbr, book: S.book, chapter: S.chapter, verse: S.verse, filter }));
     if (stale()) return;
   }
-  const srcLine = (x) => (x.src ? `<div class="comm-srcline">${esc(x.src)}</div>` : "");
+  const srcLine = (x) => sourceLine(x.src, results[0]?.abbr);
   S.lastComm = results[0] || null;
   const sec = (x) => `<div class="comm-sec${x.focus && filter === "chapter" ? " focus" : ""}" data-start="${x.start}"><h4 data-goto="${x.start}">${esc(x.label)}</h4>${x.html}${srcLine(x)}</div>`;
   let html = "";
@@ -572,7 +574,7 @@ async function toggleOutline(item, open) {
   if (show && !bodyEl.dataset.loaded) {
     bodyEl.innerHTML = '<p class="muted">Loading…</p>';
     const x = await rpc("commentary_section", { abbr: item.dataset.abbr, book: S.book, start: +item.dataset.start, end: +item.dataset.end });
-    bodyEl.innerHTML = x ? `${x.html}${x.src ? `<div class="comm-srcline">${esc(x.src)}</div>` : ""}<p><a href="#" data-goto="${item.dataset.start}">Go to ${esc(x.label)} →</a></p>` : '<p class="muted">Not found.</p>';
+    bodyEl.innerHTML = x ? `${x.html}${sourceLine(x.src, item.dataset.abbr)}<p><a href="#" data-goto="${item.dataset.start}">Go to ${esc(x.label)} →</a></p>` : '<p class="muted">Not found.</p>';
     bodyEl.dataset.loaded = "1";
   }
 }
@@ -779,7 +781,7 @@ async function syncInstalled() {
   for (const m of U.modules) {
     const fresh = CATALOG.list.find((x) => x.abbr === m.abbr);
     if (!fresh || stampOf(fresh) === stampOf(m)) continue;
-    if (platform === "desktop") { CATALOG.updates = { ...(CATALOG.updates || {}), [m.abbr]: true }; continue; }
+    if (platform === "desktop" && fresh.size !== m.size) { CATALOG.updates = { ...(CATALOG.updates || {}), [m.abbr]: true }; continue; }
     Object.assign(m, { ...fresh, base: m.base });
     delete m.path;
     changed = true;
@@ -1022,6 +1024,16 @@ async function checkForUpdate() {
     bar.querySelector("[data-update-go]").onclick = () => openExternal(`${DOWNLOAD_PAGE}#${platform === "android" ? "android" : /Mac/.test(navigator.userAgent) ? "mac" : "windows"}`);
     bar.querySelector("[data-update-skip]").onclick = () => { U.settings.skipVersion = latest; persist(); bar.remove(); };
   } catch (e) { console.warn("update check", e); }
+}
+
+// ======================================================================== sources
+/** "Cited · Works of John Owen: Volume 5, p. 109" + a link to a free copy of the original, when known. */
+function sourceLine(src, abbr) {
+  if (!src) return "";
+  const mod = (U.modules || []).find((m) => m.abbr === abbr);
+  const title = src.replace(/^(Cited|Sermon on this text)\s*·\s*/, "").replace(/,\s*p\.\s*[\d–-]+\s*$/, "").trim();
+  const url = mod?.links?.[title];
+  return `<div class="comm-srcline">${esc(src)}${url ? ` · <a href="#" data-external="${esc(url)}" title="Free scan of the original book (Internet Archive)">Read the original ↗</a>` : ""}</div>`;
 }
 
 // ======================================================================== copy & cite
@@ -1390,7 +1402,10 @@ function bindEvents() {
     const ct = e.target.closest("[data-comm],[data-commfilter],[data-ss]");
     if (ct) {
       if (ct.dataset.comm) setSel(curShelf(), ct.dataset.comm);
-      if (ct.dataset.commfilter) U.settings.commFilter = ct.dataset.commfilter;
+      if (ct.dataset.commfilter) {
+        if (ct.dataset.commfilter !== "book") U.settings.commFilterPrev = ct.dataset.commfilter;
+        U.settings.commFilter = ct.dataset.commfilter;
+      }
       if (ct.dataset.ss) {
         const i = STUDY_SCALES.indexOf(U.settings.studyScale);
         U.settings.studyScale = STUDY_SCALES[Math.max(0, Math.min(STUDY_SCALES.length - 1, (i < 0 ? 2 : i) + +ct.dataset.ss))];
@@ -1616,6 +1631,7 @@ async function boot() {
   if (isPhone()) $("#go-input").placeholder = "Passage (jn 3:16) or search…";
   const saved = await loadUser();
   U = { ...U, ...saved, settings: { ...DEFAULT_SETTINGS, ...(saved.settings || {}) }, plan: { done: {}, ...(saved.plan || {}) } };
+  if (U.settings.commFilter === "book") U.settings.commFilter = U.settings.commFilterPrev || "verse"; // never start in Book
   applySettings();
   setLang(U.settings.lang);
   bindEvents();

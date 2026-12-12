@@ -104,6 +104,7 @@ const ES = {
   "Click to sync with Google Drive": "Haz clic para sincronizar con Google Drive",
   "Imported notes, highlights and bookmarks": "Notas, resaltados y marcadores importados",
   "No comment on": "Sin comentario sobre", "Not found.": "No encontrado.",
+  "Read the original ↗": "Leer el original ↗", "Free scan of the original book (Internet Archive)": "Copia escaneada gratuita del libro original (Internet Archive)",
   "Desktop": "Escritorio", "Android": "Android", "Web": "Web", "Web · WebAssembly": "Web · WebAssembly",
 };
 
