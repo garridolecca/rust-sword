@@ -716,7 +716,13 @@ function cycleCommTab(d) {
   S.tab = shelf; persist(); renderStudy();
 }
 
-const shortComm = (c) => c.short || ({ MHCC: "Henry", CALVIN: "Calvin", RYLE: "Ryle" }[c.abbr]) || (c.author ? c.author.split(/[ ,]/).filter(Boolean).pop() : c.abbr);
+const baseShort = (c) => c.short || ({ MHCC: "Henry", CALVIN: "Calvin", RYLE: "Ryle" }[c.abbr]) || (c.author ? c.author.split(/[ ,]/).filter(Boolean).pop() : c.abbr);
+/** Tab label; when two commentaries share a name (two Ryles), add the year. */
+function shortComm(c) {
+  const base = baseShort(c);
+  const twins = (S.info?.commentaries || []).filter((x) => baseShort(x) === base);
+  return twins.length > 1 && c.year ? `${base} ${c.year}` : base;
+}
 
 function select(kind, list, cur) {
   if (list.length < 2) return `<span class="muted" style="font-size:12px">${esc(list[0]?.name ?? "")}</span>`;
