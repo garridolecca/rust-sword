@@ -30,8 +30,7 @@ jobs:
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
         run: |
           if [ -n "$GOOGLE_CLIENT_ID" ]; then
-            printf 'export const GOOGLE = { clientId: "%s", clientSecret: "%s" };
-' "$GOOGLE_CLIENT_ID" "$GOOGLE_CLIENT_SECRET" > ui/config.js
+            printf 'export const GOOGLE = { clientId: "%s", clientSecret: "%s" };\n' "$GOOGLE_CLIENT_ID" "$GOOGLE_CLIENT_SECRET" > ui/config.js
           else
             echo "::warning::GOOGLE_CLIENT_ID not set: Drive sync will show 'not configured'"
           fi

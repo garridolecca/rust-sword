@@ -24,8 +24,7 @@ jobs:
           GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
         run: |
           if [ -n "$GOOGLE_WEB_CLIENT_ID" ]; then
-            printf 'export const GOOGLE = { clientId: "", clientSecret: "", webClientId: "%s" };
-' "$GOOGLE_WEB_CLIENT_ID" > ui/config.js
+            printf 'export const GOOGLE = { clientId: "", clientSecret: "", webClientId: "%s" };\n' "$GOOGLE_WEB_CLIENT_ID" > ui/config.js
           else
             echo "::warning::GOOGLE_WEB_CLIENT_ID not set: web Drive sync will show 'not available'"
           fi
