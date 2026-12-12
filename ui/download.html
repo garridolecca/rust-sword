@@ -49,13 +49,14 @@
 <body>
 <main>
   <div class="brand"><img src="favicon.svg" alt="" /><b>Rust-Sword</b></div>
-  <h1>Free Bible study for your computer</h1>
+  <h1>Free Bible study for your computer and phone</h1>
   <p class="lede">KJV with Strong's, Matthew Henry, Calvin, Ryle and 77 more Puritan and Reformed commentaries, a dictionary, cross references, notes and highlights. Free and open source.</p>
 
   <div class="card">
     <div class="tabs" role="tablist">
       <button id="t-win" data-os="win">Windows</button>
       <button id="t-mac" data-os="mac">Mac</button>
+      <button id="t-android" data-os="android">Android</button>
     </div>
 
     <section id="win" hidden>
@@ -90,6 +91,22 @@
         <p><code>xattr -cr /Applications/Rust-Sword.app</code></p>
       </details>
     </section>
+
+    <section id="android" hidden>
+      <a class="big" href="https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Android.apk">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
+        Download for Android
+      </a>
+      <div class="meta">Android 7 or later · phones and tablets · works offline</div>
+      <ol>
+        <li><b>Tap the button</b> on your phone and open <code>Rust-Sword-Android.apk</code> when it finishes downloading.</li>
+        <li>If Android asks, allow your browser to <b>install unknown apps</b> (Settings opens; switch it on, then go back).</li>
+        <li>Tap <b>Install</b>. Rust-Sword appears with your other apps.</li>
+      </ol>
+      <details><summary>Play Protect warns about the app?</summary>
+        <p>Google warns about apps installed from outside the Play Store. Tap <b>More details → Install anyway</b>. The app is open source; you can read every line of it on GitHub.</p>
+      </details>
+    </section>
   </div>
 
   <div class="card">
@@ -104,14 +121,16 @@
 <script>
   const ua = navigator.userAgent;
   const isMac = /Macintosh|Mac OS X/.test(ua) && !/iPhone|iPad/.test(ua);
+  const isAndroid = /Android/i.test(ua);
   function show(os) {
-    document.getElementById("win").hidden = os !== "win";
-    document.getElementById("mac").hidden = os !== "mac";
-    document.getElementById("t-win").classList.toggle("on", os === "win");
-    document.getElementById("t-mac").classList.toggle("on", os === "mac");
+    for (const k of ["win", "mac", "android"]) {
+      document.getElementById(k).hidden = os !== k;
+      document.getElementById("t-" + k).classList.toggle("on", os === k);
+    }
   }
   document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => show(b.dataset.os)));
-  show(location.hash === "#mac" ? "mac" : location.hash === "#windows" ? "win" : isMac ? "mac" : "win");
+  const h = location.hash.slice(1);
+  show(h === "mac" ? "mac" : h === "android" ? "android" : h === "windows" ? "win" : isAndroid ? "android" : isMac ? "mac" : "win");
 </script>
 </body>
 </html>
