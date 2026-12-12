@@ -116,7 +116,10 @@ const ES = {
   "Today": "Hoy", "Today: daily reading and Bible plan": "Hoy: lectura diaria y plan bíblico", "Morning": "Mañana", "Evening": "Noche",
   "Previous reading": "Lectura anterior", "Next reading": "Lectura siguiente", "Reading plan": "Plan de lectura",
   "Read aloud is not available on this device.": "La lectura en voz alta no está disponible en este dispositivo.",
-  "Hymns": "Himnos", "Show all tabs": "Mostrar todas las pestañas", "Fewer tabs": "Menos pestañas",
+  "Hymns": "Himnos", "Update now": "Actualizar ahora", "Updates": "Actualizaciones", "Install automatically": "Instalar automáticamente",
+  "Check for updates": "Buscar actualizaciones", "Checking for updates…": "Buscando actualizaciones…", "Installing…": "Instalando…",
+  "Downloading in the background": "Descargando en segundo plano", "Downloading": "Descargando",
+  "Downloading the update… When it finishes, tap it and choose Install.": "Descargando la actualización… Cuando termine, tócala y elige Instalar.", "Show all tabs": "Mostrar todas las pestañas", "Fewer tabs": "Menos pestañas",
   "No commentary on this verse": "Ningún comentario sobre este versículo", "chapter only": "solo el capítulo",
   "nothing on this chapter": "nada sobre este capítulo", "Commentaries with nothing on this verse": "Comentarios sin nada sobre este versículo",
   "Everything in this section is already installed.": "Todo en esta sección ya está instalado.", "Desktop": "Escritorio", "Android": "Android", "Web": "Web", "Web · WebAssembly": "Web · WebAssembly",
@@ -124,7 +127,9 @@ const ES = {
 
 // phrases with variable parts
 const ES_PATTERNS = [
-  [/^Copied (.+)$/, "Copiado: $1"], [/^More \((\d+)\)$/, "Más ($1)"], [/^Install all (\d+)$/, "Instalar todos ($1)"],
+  [/^Copied (.+)$/, "Copiado: $1"], [/^Rust-Sword (\S+) is up to date\.$/, "Rust-Sword $1 está al día."],
+  [/^Updating to Rust-Sword (\S+)…$/, "Actualizando a Rust-Sword $1…"], [/^Update failed: (.+)$/, "Error al actualizar: $1"],
+  [/^Could not check for updates: (.+)$/, "No se pudo buscar actualizaciones: $1"], [/^More \((\d+)\)$/, "Más ($1)"], [/^Install all (\d+)$/, "Instalar todos ($1)"],
   [/^Confirm: install (\d+)$/, "Confirmar: instalar $1"], [/^Confirm: download (\d+) \((\d+) MB\)$/, "Confirmar: descargar $1 ($2 MB)"],
   [/^Installing (\d+)\/(\d+)…$/, "Instalando $1/$2…"], [/^nothing on (.+)$/, "nada sobre $1"],
   [/^Installed (\d+) modules\. (.*)$/, "$1 módulos instalados. Haz clic en un versículo: solo aparecen como pestañas los que lo comentan."], [/^Hymns · (.+)$/, "Himnos · $1"], [/^No hymn is written on (.+)\.$/, "Ningún himno está escrito sobre $1."],

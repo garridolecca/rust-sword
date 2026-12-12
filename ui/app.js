@@ -1165,6 +1165,7 @@ function renderSettings(body) {
     <div class="setting"><label>Words of Christ in red</label>${opt("redLetter", [["true", "On"], ["false", "Off"]])}</div>
     <div class="setting"><label>Strong's numbers<small>KJV only</small></label>${opt("strongs", [["off", "Hidden"], ["hover", "On hover"], ["inline", "Always shown"]])}</div>
     <div class="setting" id="sync-section"></div>
+    ${platform !== "web" ? `<div class="setting"><label>Updates<small>Rust-Sword ${esc(S.info.version)}</small></label><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${platform === "desktop" ? `<label style="font-size:12.5px"><input type="checkbox" data-auto-update ${U.settings.autoUpdate !== false ? "checked" : ""}/> Install automatically</label>` : ""}<button class="btn ghost" data-check-update>Check for updates</button></span></div>` : ""}
     <div class="setting"><label>Citation style<small>Used by "Copy with citation"</small></label>${opt("citeStyle", [["simple", "Simple"], ["turabian", "Turabian footnote"]])}</div>
     <div class="setting"><label>Your data<small>Notes, highlights, bookmarks</small></label><span style="display:flex;gap:6px"><button class="btn ghost" id="export-user">Export</button><button class="btn ghost" id="import-user">Import</button></span></div>
     <p class="muted" style="font-size:12px">${platform === "desktop" ? "Saved in your app-data folder." : platform === "android" ? "Saved on this phone. Export it to keep a backup or move it to another device." : "Saved in this browser (local storage). Export it to keep a backup or move it to the desktop app."}</p>
@@ -1198,23 +1199,70 @@ function openExternal(url) {
   window.open(url, "_blank");
 }
 
-/** Desktop & Android: tell the user when a newer release is on GitHub. */
-async function checkForUpdate() {
+const ANDROID_APK = "https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Android.apk";
+
+/**
+ * Updates.
+ * Desktop: Tauri's updater downloads the signed release, installs it and restarts
+ * (automatically when "Install updates automatically" is on).
+ * Android: downloads the new APK and opens the system installer (one tap).
+ */
+async function checkForUpdate({ manual = false } = {}) {
   if (platform === "web" || !window.__TAURI__) return;
+  const current = S.info.version;
+  const updater = window.__TAURI__.updater;
   try {
-    const current = S.info.version;
+    if (platform === "desktop" && updater?.check) {
+      const upd = await updater.check();
+      if (!upd) { if (manual) toast(`Rust-Sword ${current} is up to date.`); return; }
+      if (U.settings.autoUpdate !== false && !manual) return installDesktopUpdate(upd, true);
+      return showUpdateBar(upd.version, current, () => installDesktopUpdate(upd, false));
+    }
+    // Android (and desktop builds without the updater): compare with the latest GitHub release
     const res = await fetch(RELEASES_API, { headers: { Accept: "application/vnd.github+json" } });
     if (!res.ok) return;
     const latest = String((await res.json()).tag_name || "").replace(/^v/, "");
-    if (!latest || !newer(latest, current) || U.settings.skipVersion === latest) return;
-    const bar = document.createElement("div");
-    bar.className = "update-bar";
-    bar.innerHTML = `<b>Rust-Sword ${esc(latest)} is available</b><span>You have ${esc(current)}.</span>
-      <button class="btn" data-update-go>Download update</button><button class="btn ghost" data-update-skip>Later</button>`;
-    document.body.appendChild(bar);
-    bar.querySelector("[data-update-go]").onclick = () => openExternal(`${DOWNLOAD_PAGE}#${platform === "android" ? "android" : /Mac/.test(navigator.userAgent) ? "mac" : "windows"}`);
-    bar.querySelector("[data-update-skip]").onclick = () => { U.settings.skipVersion = latest; persist(); bar.remove(); };
-  } catch (e) { console.warn("update check", e); }
+    if (!latest || !newer(latest, current)) { if (manual) toast(`Rust-Sword ${current} is up to date.`); return; }
+    if (!manual && U.settings.skipVersion === latest) return;
+    showUpdateBar(latest, current, () => {
+      if (platform === "android") { toast("Downloading the update… When it finishes, tap it and choose Install."); return openExternal(ANDROID_APK); }
+      openExternal(`${DOWNLOAD_PAGE}#${/Mac/.test(navigator.userAgent) ? "mac" : "windows"}`);
+    });
+  } catch (e) {
+    console.warn("update check", e);
+    if (manual) toast(`Could not check for updates: ${e.message || e}`);
+  }
+}
+
+function showUpdateBar(latest, current, onUpdate) {
+  $(".update-bar")?.remove();
+  const bar = document.createElement("div");
+  bar.className = "update-bar";
+  bar.innerHTML = `<b>Rust-Sword ${esc(latest)} is available</b><span>You have ${esc(current)}.</span>
+    <button class="btn" data-update-go>Update now</button><button class="btn ghost" data-update-skip>Later</button>`;
+  document.body.appendChild(bar);
+  bar.querySelector("[data-update-go]").onclick = () => { bar.remove(); onUpdate(); };
+  bar.querySelector("[data-update-skip]").onclick = () => { U.settings.skipVersion = latest; persist(); bar.remove(); };
+}
+
+async function installDesktopUpdate(upd, automatic) {
+  let total = 0, got = 0;
+  const bar = document.createElement("div");
+  bar.className = "update-bar";
+  bar.innerHTML = `<b>Updating to Rust-Sword ${esc(upd.version)}…</b><span id="upd-progress">${automatic ? "Downloading in the background" : "Downloading"}</span>`;
+  document.body.appendChild(bar);
+  try {
+    await upd.downloadAndInstall((ev) => {
+      if (ev.event === "Started") total = ev.data.contentLength || 0;
+      if (ev.event === "Progress") { got += ev.data.chunkLength; if (total) $("#upd-progress").textContent = `${Math.round((got / total) * 100)}%`; }
+      if (ev.event === "Finished") $("#upd-progress").textContent = "Installing…";
+    });
+    saveUser(U);
+    await window.__TAURI__.process.relaunch();
+  } catch (e) {
+    bar.remove();
+    toast(`Update failed: ${e.message || e}`);
+  }
 }
 
 // ======================================================================== sources
@@ -1686,6 +1734,7 @@ function bindEvents() {
     if (e.target.closest("#reader a[data-ref]") && isPhone()) closeReader();
     const dop = e.target.closest("[data-drawer-open]");
     if (dop) { e.preventDefault(); S.drawer = null; return openDrawer(dop.dataset.drawerOpen); }
+    if (e.target.closest("[data-check-update]")) { toast("Checking for updates…"); return checkForUpdate({ manual: true }); }
     const sy = e.target.closest("[data-sync]");
     if (sy) { e.preventDefault(); return syncAction(sy.dataset.sync); }
     if (e.target.closest("#sync-btn")) {
@@ -1765,6 +1814,7 @@ function bindEvents() {
 
   document.addEventListener("change", (e) => {
     const t = e.target;
+    if (t.dataset.autoUpdate !== undefined) { U.settings.autoUpdate = t.checked; persist(); return; }
     if (t.dataset.showAllTabs !== undefined) { U.settings.showAllTabs = t.checked; persist(); return renderStudy(); }
     if (t.dataset.setting) {
       let v = t.value;

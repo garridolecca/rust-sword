@@ -4,6 +4,7 @@
     "frontendDist": "../dist"
   },
   "bundle": {
-    "resources": []
+    "resources": [],
+    "createUpdaterArtifacts": false
   }
 }

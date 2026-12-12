@@ -160,6 +160,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_http::init())
         .setup(|app| {
+            #[cfg(desktop)]
+            {
+                // self-update (signed releases from GitHub)
+                app.handle().plugin(tauri_plugin_updater::Builder::new().build())?;
+                app.handle().plugin(tauri_plugin_process::init())?;
+            }
             let data = data_dir(app);
             let app_dir = app.path().app_data_dir()?;
             let user_file = app_dir.join("userdata.json");
