@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Rust-Sword",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "identifier": "app.rustsword.desktop",
   "build": {
     "frontendDist": "../ui"
@@ -41,7 +41,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "UPDATER_PUBLIC_KEY",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlDRkEwQTdCREM5RTQ1Q0UKUldUT1JaN2Nld3I2bkMyWExOdjI0QnFoeUhRZFdVZVVKOTdHalZxZmJQdnVKbFBpc2wwM0l3dGEK",
       "endpoints": [
         "https://github.com/garridolecca/rust-sword/releases/latest/download/latest.json"
       ],
