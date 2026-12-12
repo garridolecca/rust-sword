@@ -44,13 +44,20 @@
     footer { color: var(--text-3); font-size: 13px; text-align: center; margin-top: 28px; }
     footer a { color: var(--accent-text); }
     [hidden] { display: none !important; }
+    .lang { text-align: right; font-size: 13px; margin-bottom: -8px; }
+    .lang a { color: var(--accent-text, #2563eb); }
+    .features h2 { font-size: 18px; margin: 0 0 12px; }
+    .feat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+    .feat-grid div { display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.45; }
+    .feat-grid span { color: var(--text-2, #555); }
   </style>
 </head>
 <body>
 <main>
   <div class="brand"><img src="favicon.svg" alt="" /><b>Rust-Sword</b></div>
-  <h1>Free Bible study for your computer, phone and iPad</h1>
-  <p class="lede">KJV with Strong's, Matthew Henry, Calvin, Ryle and 77 more Puritan and Reformed commentaries, a dictionary, cross references, notes and highlights. Free and open source.</p>
+  <div class="lang"><a href="#" id="lang-toggle">Español</a></div>
+  <h1 data-es="Estudio bíblico gratis para tu computadora, teléfono y iPad">Free Bible study for your computer, phone and iPad</h1>
+  <p class="lede" data-es="Biblias con números Strong (KJV, Reina-Valera 1909 y más), más de 90 comentarios puritanos y reformados (Henry, Calvino, Gill, Ryle, Spurgeon…), temas, mapas, ilustraciones, notas y sermones, sincronizados con tu Google Drive. Gratis y de código abierto.">Bibles with Strong's numbers (KJV, Reina-Valera 1909 and more), over 90 Puritan and Reformed commentaries (Henry, Calvin, Gill, Ryle, Spurgeon…), topics, maps, illustrations, notes and sermons, synced with your Google Drive. Free and open source.</p>
 
   <div class="card">
     <div class="tabs" role="tablist">
@@ -126,6 +133,18 @@
     </section>
   </div>
 
+  <div class="card features">
+    <h2 data-es="Lo que incluye">What's inside</h2>
+    <div class="feat-grid">
+      <div><b data-es="Todo sobre un versículo">Everything on a verse</b><span data-es="Texto, palabras originales, cada comentario que lo explica, referencias, himnos, temas e ilustraciones en una página.">Texts, original words, every commentary on it, cross references, hymns, topics and illustrations on one page.</span></div>
+      <div><b data-es="Más de 90 comentarios clásicos">90+ classic commentaries</b><span data-es="Henry, Calvino, Gill, Ryle, Spurgeon, Owen, Ginebra 1599, JFB, Barnes… con pestañas como e-Sword.">Henry, Calvin, Gill, Ryle, Spurgeon, Owen, the 1599 Geneva notes, JFB, Barnes… in e-Sword-style tabs.</span></div>
+      <div><b data-es="Buscar por significado">Search by meaning</b><span data-es="Escribe “Dios nunca me deja” y encuentra los versículos, aunque usen otras palabras. En inglés y español.">Type “God will never leave me” and find the verses, even in other words. English and Spanish.</span></div>
+      <div><b data-es="Preparar sermones">Sermon builder</b><span data-es="Junta versículos, citas e ilustraciones de Spurgeon en un bosquejo y expórtalo a Word con notas.">Gather verses, quotes and Spurgeon illustrations into an outline and export it to Word with footnotes.</span></div>
+      <div><b data-es="Tus notas a salvo">Your notes, safe</b><span data-es="Notas, resaltados, sermones y oraciones se guardan en tu Google Drive y vuelven al instalar en otro equipo.">Notes, highlights, sermons and prayers sync to your Google Drive and come back on any new device.</span></div>
+      <div><b data-es="Mapas, temas y más">Maps, topics and more</b><span data-es="Mapas de cada capítulo, línea de tiempo, temas de Nave y Torrey, lectura en voz alta y modo presentación.">Chapter maps, a timeline, Nave's and Torrey's topics, read-aloud and a presentation mode.</span></div>
+    </div>
+  </div>
+
   <div class="card">
     <div class="alt">
       <a href="./">Use it in the browser<small>Nothing to install</small></a>
@@ -148,6 +167,15 @@
   }
   document.querySelectorAll(".tabs button").forEach((b) => (b.onclick = () => show(b.dataset.os)));
   const h = location.hash.slice(1);
+  // Spanish: from ?lang=es, a saved choice, or the browser language
+  let es = /[?&]lang=es/.test(location.search) || (localStorage.getItem("rs-dl-lang") || (navigator.language || "")).startsWith("es");
+  function applyLang() {
+    document.documentElement.lang = es ? "es" : "en";
+    document.querySelectorAll("[data-es]").forEach((el) => { el.dataset.en ??= el.innerHTML; el.innerHTML = es ? el.dataset.es : el.dataset.en; });
+    document.getElementById("lang-toggle").textContent = es ? "English" : "Español";
+  }
+  document.getElementById("lang-toggle").onclick = (e) => { e.preventDefault(); es = !es; try { localStorage.setItem("rs-dl-lang", es ? "es" : "en"); } catch {} applyLang(); };
+  applyLang();
   show(h === "mac" ? "mac" : h === "android" ? "android" : h === "ios" || h === "ipad" ? "ios" : h === "windows" ? "win" : isIOS ? "ios" : isAndroid ? "android" : isMac ? "mac" : "win");
 </script>
 </body>
