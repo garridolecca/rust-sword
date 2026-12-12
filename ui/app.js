@@ -2693,7 +2693,7 @@ async function renderMap(stale) {
   const inCh = new Map();
   for (const [k, ids] of Object.entries(perVerse)) if (+k > lo && +k < hi) for (const p of ids) if (!inCh.has(p)) inCh.set(p, +k);
   const here = new Set(perVerse[id] || []);
-  const list = [...inCh.entries()].map(([p, v]) => ({ p, v, d: places[p] })).filter((x) => x.d);
+  const list = [...inCh.entries()].map(([p, v]) => ({ p, v, d: places[p] && [places[p][0].replace(/ \d+$/, ""), ...places[p].slice(1)] })).filter((x) => x.d);
   $("#map-list").innerHTML = list.length
     ? list.sort((a, b) => (here.has(b.p) - here.has(a.p)) || a.v - b.v).map((x) => `<button class="map-chip${here.has(x.p) ? " on" : ""}" data-map-place="${esc(x.p)}">${esc(x.d[0])} <small>${esc(refLabel(x.v).split(" ").pop())}</small></button>`).join(" ")
     : `No places are named in ${esc(bookName(S.book))} ${S.chapter}.`;
@@ -2724,7 +2724,9 @@ async function renderMap(stale) {
   near ||= inBook[0];
   const y = near ? near[0] : null;
   const span = [-4004, 100], pos = (yr) => ((Math.max(span[0], Math.min(span[1], yr)) - span[0]) / (span[1] - span[0])) * 100;
-  const around = y == null ? [] : events.filter((e) => Math.abs(e[0] - y) <= (y < -1000 ? 120 : 40)).slice(0, 14);
+  // the 12 events closest in time (this chapter's own events first), shown in order
+  const around = y == null ? [] : events.map((e, i) => [e, (e[2] >= lo && e[2] <= hi ? -1 : 0) + Math.abs(e[0] - y) + i * 1e-6])
+    .sort((a, b) => a[1] - b[1]).slice(0, 12).map(([e]) => e).sort((a, b) => a[0] - b[0] || a[2] - b[2]);
   $("#timeline").innerHTML = `<div class="tl-title">${y == null ? "No dated events in this book" : `Around ${esc(yearLabel(y))}`}</div>
     <div class="tl-strip">${ERAS_TL.slice(0, -1).map(([yr, name], i) => `<div class="tl-era" style="left:${pos(yr)}%;width:${pos(ERAS_TL[i + 1][0]) - pos(yr)}%" title="${esc(name)}: ${esc(yearLabel(yr))}"><span>${esc(name)}</span></div>`).join("")}
       ${y == null ? "" : `<div class="tl-mark" style="left:${pos(y)}%"></div>`}</div>
