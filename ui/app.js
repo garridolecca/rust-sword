@@ -430,6 +430,7 @@ async function renderStudy() {
   try {
     switch (S.tab) {
       case "commentary": case "works": await renderCommentary(stale); break;
+      case "hymns": await renderHymns(stale); break;
       case "xrefs": {
         const d = await rpc("xrefs", { id, bible: S.bibles[0] });
         if (stale()) return;
@@ -592,6 +593,29 @@ async function updateCoverage(tabs, stale) {
       if (what) b.setAttribute("aria-description", what);
     }
   } catch (e) { console.warn("coverage", e); }
+}
+
+// ---- Hymns for this text (Watts, Olney)
+const hymnCard = (h, open) => `<article class="hymn${open ? " open" : ""}" data-hymn-title="${esc(h.title)}" data-hymn-author="${esc(h.author)}" data-hymn-coll="${esc(h.collection)}">
+  <header data-hymn-toggle><b>${esc(h.verses[0][0] || h.title)}</b><small>${esc(h.author)} · ${esc(h.collection)}, ${esc(h.title)}${h.meter ? " · " + esc(h.meter) : ""}</small>
+    <span class="hymn-ref"><a href="#" data-goto="${h.start}">${esc(h.label)}</a>${h.argument ? ` · <i data-noi18n>${esc(h.argument)}</i>` : ""}</span></header>
+  <div class="hymn-verses" data-noi18n>${h.verses.map((v, i) => `<p><span class="hv">${i + 1}</span>${v.map(esc).join("<br>")}</p>`).join("")}
+    <button class="age-more" data-hymn-speak>Read aloud</button></div>
+</article>`;
+
+async function renderHymns(stale) {
+  const head = $("#study-head"), body = $("#study-body");
+  const id = vid(S.book, S.chapter, S.verse);
+  head.innerHTML = `<h3>Hymns · ${esc(refLabel(id))}</h3>`;
+  const d = await rpc("hymns", { book: S.book, chapter: S.chapter, verse: S.verse });
+  if (stale()) return;
+  let html = "";
+  if (d.verse.length) html += d.verse.map((h, i) => hymnCard(h, i === 0)).join("");
+  else html += `<p class="muted">No hymn is written on ${esc(refLabel(id))}.</p>`;
+  if (d.chapter.length) html += `<div class="res-type">Also on ${esc(bookName(S.book))} ${S.chapter}</div>` + d.chapter.map((h) => hymnCard(h, false)).join("");
+  html += `<p class="muted" style="font-size:12px;margin-top:14px">Isaac Watts, <i>Psalms and Hymns</i> (1707–1719); John Newton &amp; William Cowper, <i>Olney Hymns</i> (1779). Public domain.</p>`;
+  body.innerHTML = html;
+  body.scrollTop = 0;
 }
 
 // ---- "Through the ages": every commentary and work on the verse, grouped by era
@@ -1273,6 +1297,11 @@ function selectionContext() {
     const src = sec.querySelector(".comm-srcline")?.textContent || "";
     return { text, cite: () => citeSource(text, { author: d.author, title: d.name, section, src }), label: section };
   }
+  const hymn = a?.closest(".hymn");
+  if (hymn && hymn.contains(f)) {
+    const ds = hymn.dataset;
+    return { text, cite: () => citeSource(text, { author: ds.hymnAuthor, title: ds.hymnColl, section: ds.hymnTitle }), label: ds.hymnTitle };
+  }
   const devo = a?.closest("#devo");
   if (devo && devo.contains(f)) {
     const when = devo.dataset.title || "";
@@ -1568,6 +1597,10 @@ function bindEvents() {
       if (speaking()) return stopSpeaking();
       return speakText(($(".devo-quote")?.textContent || "") + ". " + ($(".devo-text")?.innerText || ""));
     }
+    const ht = e.target.closest("[data-hymn-toggle]");
+    if (ht && !e.target.closest("a")) { ht.closest(".hymn").classList.toggle("open"); return; }
+    const hs = e.target.closest("[data-hymn-speak]");
+    if (hs) { if (speaking()) return stopSpeaking(); return speakText(hs.closest(".hymn").querySelector(".hymn-verses").innerText.replace(/^\d+/gm, "").replace(/Read aloud$/, "")); }
     const am = e.target.closest("[data-age-more]");
     if (am) { const card = am.closest(".age-card"); card.classList.toggle("open"); am.textContent = t(card.classList.contains("open") ? "Show less" : "Read more"); return; }
     const co = e.target.closest("[data-comm-open]");

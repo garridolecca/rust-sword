@@ -116,12 +116,13 @@ const ES = {
   "Today": "Hoy", "Today: daily reading and Bible plan": "Hoy: lectura diaria y plan bíblico", "Morning": "Mañana", "Evening": "Noche",
   "Previous reading": "Lectura anterior", "Next reading": "Lectura siguiente", "Reading plan": "Plan de lectura",
   "Read aloud is not available on this device.": "La lectura en voz alta no está disponible en este dispositivo.",
-  "Desktop": "Escritorio", "Android": "Android", "Web": "Web", "Web · WebAssembly": "Web · WebAssembly",
+  "Hymns": "Himnos", "Desktop": "Escritorio", "Android": "Android", "Web": "Web", "Web · WebAssembly": "Web · WebAssembly",
 };
 
 // phrases with variable parts
 const ES_PATTERNS = [
-  [/^Copied (.+)$/, "Copiado: $1"], [/^Open in (.+) tab →$/, "Abrir en la pestaña $1 →"], [/^(\d+) passages$/, "$1 pasajes"],
+  [/^Copied (.+)$/, "Copiado: $1"], [/^Hymns · (.+)$/, "Himnos · $1"], [/^No hymn is written on (.+)\.$/, "Ningún himno está escrito sobre $1."],
+  [/^Also on (.+)$/, "También sobre $1"], [/^Open in (.+) tab →$/, "Abrir en la pestaña $1 →"], [/^(\d+) passages$/, "$1 pasajes"],
   [/^No installed commentary or work comments on (.+)\. $/, "Ningún comentario u obra instalada comenta $1. "], [/^Could not open the book: (.+)$/, "No se pudo abrir el libro: $1"], [/^Bookmarked (.+)$/, "Marcado: $1"], [/^Switched to (.+)$/, "Cambiado a $1"],
   [/^Text size (\d+)px$/, "Tamaño del texto $1 px"], [/^Bookmark (.+)$/, "Marcar $1"], [/^Note · (.+)$/, "Nota · $1"],
   [/^Cross references · (.+)$/, "Referencias cruzadas · $1"], [/^Compare · (.+)$/, "Comparar · $1"],

@@ -77,6 +77,9 @@ struct Manifest {
     /// daily readings (Spurgeon, Morning and Evening)
     #[serde(default)]
     devotional: Option<String>,
+    /// hymns anchored to Scripture (Watts, Olney)
+    #[serde(default)]
+    hymns: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -180,6 +183,7 @@ pub struct Library {
     lexicon: Option<HashMap<String, LexEntry>>,
     xrefs: Option<HashMap<String, Vec<Vec<u32>>>>,
     devotional: Option<HashMap<String, Value>>,
+    hymns: Option<Vec<Value>>,
     commentaries: HashMap<(String, u32), CommentaryFile>,
     dictionaries: HashMap<String, Dictionary>,
     /// installed modules (commentaries for now), registered by the front end
@@ -257,6 +261,8 @@ impl Library {
             self.dictionaries.insert(abbr, Dictionary { entries: f.entries, by_term });
         } else if name == m.lexicon {
             self.lexicon = Some(serde_json::from_str(text).map_err(|e| e.to_string())?);
+        } else if m.hymns.as_deref() == Some(name) {
+            self.hymns = Some(serde_json::from_str(text).map_err(|e| e.to_string())?);
         } else if m.devotional.as_deref() == Some(name) {
             self.devotional = Some(serde_json::from_str(text).map_err(|e| e.to_string())?);
         } else if name == m.xrefs {
@@ -556,6 +562,26 @@ impl Library {
                     })
                     .collect();
                 head(items, approx && filter == "verse")
+            }
+            "hymns" => {
+                // hymns on the verse, then others on the same chapter
+                let (book, ch, verse) = (n("book"), n("chapter"), n("verse"));
+                let m = self.manifest()?;
+                let Some(file) = m.hymns.clone() else { return Ok(Ok(json!({ "verse": [], "chapter": [] }))) };
+                let Some(all) = &self.hymns else { return Err(Need(file)) };
+                let target = vid(book, ch, verse.max(1));
+                let (mut on_verse, mut on_chapter) = (Vec::new(), Vec::new());
+                for h in all {
+                    let st = h.get("start").and_then(Value::as_u64).unwrap_or(0) as u32;
+                    let en = h.get("end").and_then(Value::as_u64).unwrap_or(0) as u32;
+                    if book_of(st) != book || chapter_of(st) > ch || chapter_of(en) < ch {
+                        continue;
+                    }
+                    let mut h = h.clone();
+                    h["label"] = json!(if verse_of(en) >= 999 { format!("{} {}", refs::book_name(book), chapter_of(st)) } else { label(st, Some(en)) });
+                    if target >= st && target <= en { on_verse.push(h) } else { on_chapter.push(h) }
+                }
+                json!({ "verse": on_verse, "chapter": on_chapter })
             }
             "devotional" => {
                 // key "MM-DD-am" / "MM-DD-pm"

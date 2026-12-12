@@ -287,6 +287,49 @@ def build_devotional():
     print(f"  Morning and Evening: {len(out)} readings")
 
 
+def build_hymns():
+    """Watts' Psalms and Hymns + Olney Hymns (CCEL), each anchored to its Scripture text."""
+    out = []
+    for fname, coll, default_author in (("watts.xml", "Watts, Psalms and Hymns", "Isaac Watts"),
+                                        ("olney.xml", "Olney Hymns", "John Newton")):
+        src = (RAW / fname).read_text(encoding="utf-8")
+        for m in re.finditer(r'<div3 [^>]*title="([^"]+)"[^>]*>(.*?)</div3>', src, re.S):
+            title, body = m.groups()
+            h = re.search(r"<hymn\b(.*?)>(.*?)</hymn>", body, re.S)
+            if not h:
+                continue
+            attrs, hb = h.groups()
+            ref = re.search(r'parsed="\|(\w+)\|(\d+)\|(\d+)\|(\d+)\|(\d+)"', hb)
+            start = end = 0
+            if ref and ref.group(1) in OSIS_IDX:
+                b = OSIS_IDX[ref.group(1)]
+                c, v, c2, v2 = (int(x) for x in ref.groups()[1:])
+                start = vid(b, c, max(v, 1))
+                end = vid(b, c2, v2) if c2 else (vid(b, c, 999) if v == 0 else start)
+            else:
+                ps = re.match(r"Psalm (\d+)", title)
+                if ps:
+                    start, end = vid(19, int(ps.group(1)), 1), vid(19, int(ps.group(1)), 999)
+            if not start:
+                continue
+            author = re.search(r"<author[^>]*>([^<]+)</author>", hb)
+            author = author.group(1).strip() if author else default_author
+            meter = re.search(r"<meter[^>]*>([^<]*)</meter>", hb)
+            arg = re.search(r"<argument[^>]*>(.*?)</argument>", hb, re.S)
+            arg = re.sub(r"\s+", " ", html.unescape(re.sub(r"<scripRef.*?</scripRef>|<[^>]+>", "", arg.group(1)))).strip() if arg else ""
+            verses = [[re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", l))).strip()
+                       for l in re.findall(r"<l\b[^>]*>(.*?)</l>", vb, re.S)]
+                      for vb in re.findall(r"<verse\b[^>]*>(.*?)</verse>", hb, re.S)]
+            verses = [v for v in verses if any(v)]
+            if not verses:
+                continue
+            out.append({"collection": coll, "title": html.unescape(re.sub(r"\s+", " ", title)).strip(), "author": author,
+                        "meter": (meter.group(1).strip() if meter else ""), "argument": arg,
+                        "start": start, "end": max(end, start), "verses": verses})
+    write("hymns.json", out)
+    print(f"  Hymns: {len(out)}")
+
+
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     print("Building Rust-Sword data ...")
@@ -298,6 +341,7 @@ if __name__ == "__main__":
     commentaries = build_commentaries()
     build_easton()
     build_devotional()
+    build_hymns()
     books = [{"id": i + 1, "osis": o, "usfm": u, "name": n} for i, (u, o, n) in enumerate(BOOKS)]
     write("manifest.json", {
         "books": books,
@@ -306,6 +350,7 @@ if __name__ == "__main__":
         "dictionaries": [{"abbr": "EBD", "name": "Easton's Bible Dictionary (1897)", "file": "dict-easton.json"}],
         "lexicon": "strongs.json",
         "devotional": "devotional-morneve.json",
+        "hymns": "hymns.json",
         "xrefs": "xrefs.json",
     })
     total = sum(f.stat().st_size for f in OUT.glob("*.json"))
