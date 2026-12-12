@@ -105,6 +105,7 @@ const ES = {
   "Imported notes, highlights and bookmarks": "Notas, resaltados y marcadores importados",
   "No comment on": "Sin comentario sobre", "Not found.": "No encontrado.",
   "Read the original ↗": "Leer el original ↗", "Free scan of the original book (Internet Archive)": "Copia escaneada gratuita del libro original (Internet Archive)",
+  "Double-click a word to open it in the Lexicon": "Doble clic en una palabra para abrirla en el Léxico",
   "Desktop": "Escritorio", "Android": "Android", "Web": "Web", "Web · WebAssembly": "Web · WebAssembly",
 };
 

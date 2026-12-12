@@ -1222,7 +1222,8 @@ async function showTip(target, x, y) {
     const d = await tipCache.get(n);
     if (!d.entry) return;
     html = `<div><span class="tt-lemma">${esc(d.entry.lemma)}</span><b>${esc(d.num)}</b> <i>${esc(d.entry.xlit)}</i></div>
-      <div class="tt-text">${esc((d.entry.def || d.entry.kjv).slice(0, 220))}</div>`;
+      <div class="tt-text">${esc((d.entry.def || d.entry.kjv).slice(0, 220))}</div>
+      <div class="tt-hint">Double-click a word to open it in the Lexicon</div>`;
   } else if (target.dataset.ref) {
     const id = +target.dataset.ref;
     const key = S.bibles[0] + id;
@@ -1318,18 +1319,23 @@ function bindEvents() {
     if (nav) return nextChapter(+nav.dataset.nav);
     const vn = e.target.closest(".vn");
     if (vn) { e.stopPropagation(); return openVerseMenu(+vn.dataset.v, e.clientX, e.clientY); }
-    const sw = e.target.closest("[data-s]");
-    if (sw && U.settings.strongs !== "off") {
-      S.strongNum = sw.dataset.s; S.tab = "lexicon";
-      const v = e.target.closest(".verse");
-      if (v) { S.verse = +v.dataset.v; $$("#bible-text .verse.sel").forEach((x) => x.classList.remove("sel")); $$(`#bible-text .verse[data-v="${S.verse}"]`).forEach((x) => x.classList.add("sel")); }
-      renderStudy(); persist();
-      return;
-    }
+    // a single click only selects the verse; the Study tab stays as it is
+    // (double-click a word to open it in the Lexicon)
     const v = e.target.closest(".verse");
     if (v && !window.getSelection().toString()) selectVerse(+v.dataset.v);
   });
-  bt.addEventListener("contextmenu", (e) => {
+  bt.addEventListener("dblclick", (e) => {
+    const sw = e.target.closest("[data-s]");
+    if (!sw || U.settings.strongs === "off") return;
+    window.getSelection()?.removeAllRanges(); // the double-click selected the word
+    $("#sel-bar").hidden = true;
+    S.strongNum = sw.dataset.s; S.tab = "lexicon";
+    const v = e.target.closest(".verse");
+    if (v && +v.dataset.v !== S.verse) selectVerse(+v.dataset.v);
+    if (isPhone()) setMobileView("study"); else renderStudy();
+    persist();
+  });
+    bt.addEventListener("contextmenu", (e) => {
     const v = e.target.closest(".verse");
     if (!v) return;
     e.preventDefault();
