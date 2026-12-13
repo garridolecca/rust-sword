@@ -36,6 +36,21 @@ jobs:
           cargo tauri ios init --ci
           cargo tauri icon src-tauri/icons/source.svg
           ls src-tauri/gen/apple
+      # Tauri's Xcode build phase only works while `cargo tauri ios build` runs (which insists on
+      # signing), so the Rust library is built here and the phase is replaced by a no-op.
+      - name: Build the Rust library for iOS
+        run: |
+          cargo build --manifest-path src-tauri/Cargo.toml --lib --release --target aarch64-apple-ios --features tauri/custom-protocol
+          mkdir -p src-tauri/gen/apple/Externals/arm64/release
+          cp target/aarch64-apple-ios/release/librust_sword_lib.a src-tauri/gen/apple/Externals/arm64/release/libapp.a
+          PBX=$(ls -d src-tauri/gen/apple/*.xcodeproj)/project.pbxproj
+          python3 - "$PBX" <<'PY'
+          import re, sys
+          p = sys.argv[1]; s = open(p).read()
+          s2, n = re.subn(r'shellScript = "[^"\n]*xcode-script[^"\n]*";', 'shellScript = "true";', s)
+          print("script phases replaced:", n)
+          open(p, "w").write(s2)
+          PY
       - name: Build without code signing
         run: |
           cd src-tauri/gen/apple
