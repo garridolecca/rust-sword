@@ -108,7 +108,7 @@ async function applyRemoteChanges({ quiet = false, moveTo = false } = {}) {
   await applyLanguage();
   await registerModules();
   if (moveTo && U.last?.book) {
-    const bibles = (U.last.bibles || []).filter((b) => S.info.bibles.some((x) => x.abbr === b));
+    const bibles = (U.last.bibles || []).filter((b) => langBibles().some((x) => x.abbr === b));
     if (bibles.length) S.bibles = bibles;
     await go(U.last.book, U.last.chapter || 1, U.last.verse || 1);
   } else {
@@ -221,6 +221,34 @@ async function syncAction(what) {
 const bookName = (b) => (getLang() === "es" ? S.info?.books[b - 1]?.name_es : S.info?.books[b - 1]?.name) ?? "";
 const refLabel = (id) => `${bookName(bookOf(id))} ${chapOf(id)}:${verseOf(id)}`;
 
+// ---- one language at a time: in Spanish only Spanish content is listed, in English only English
+const langOf = (r) => String(r?.lang || "en").slice(0, 2).toLowerCase();
+const inLang = (r) => langOf(r) === getLang();
+const langBibles = () => { const l = (S.info?.bibles || []).filter(inLang); return l.length ? l : S.info?.bibles || []; };
+// study tabs whose content exists only in English (hidden while the interface is in Spanish)
+const EN_ONLY_TABS = ["hymns", "topics", "illus", "dictionary"];
+const tabAllowed = (t) => getLang() !== "es" || !EN_ONLY_TABS.includes(t);
+/** Keep the open Bibles, tabs and study tab within the interface language. */
+function enforceLanguage() {
+  $$("#study-tabs button[data-tab]").forEach((b) => (b.hidden = !tabAllowed(b.dataset.tab)));
+  if (!tabAllowed(S.tab)) S.tab = "verse";
+  if (!S.info) return;
+  const ok = langBibles().map((b) => b.abbr);
+  S.bibles = S.bibles.filter((b) => ok.includes(b));
+  if (!S.bibles.length) S.bibles = [ok.includes(getLang() === "es" ? "RV1909" : "KJV") ? (getLang() === "es" ? "RV1909" : "KJV") : ok[0]];
+}
+/** Spanish counterparts of modules (catalogue entries with lang "es"); installed when switching to Spanish
+ *  on web/mobile, where installing only records where the files are. */
+async function ensureSpanishModules() {
+  if (getLang() !== "es" || platform === "desktop") return;
+  await loadCatalog();
+  const have = new Set((U.modules || []).map((m) => m.abbr));
+  if ((U.modules || []).some((m) => langOf(m) === "es")) return; // the user already chose
+  const todo = (CATALOG.list || []).filter((m) => langOf(m) === "es" && catKind(m) === "verse" && !have.has(m.abbr));
+  for (const m of todo) await installModule(m, { quiet: true });
+  if (todo.length) { status(`${todo.length} comentarios en español instalados`); if (S.tab === "commentary" || S.tab === "verse") renderStudy(); }
+}
+
 function status(msg) {
   $("#status-msg").textContent = msg;
   clearTimeout(status.t);
@@ -271,10 +299,12 @@ async function applyLanguage(prev) {
   const l = U.settings.lang;
   setLang(l);
   await rpc("set_lang", { lang: l });
+  enforceLanguage();
   if (prev && prev !== l && S.info) {
-    // offer the Bible in the new language as the main text
-    const swap = { es: ["KJV", "RV1909"], en: ["RV1909", "KJV"] }[l];
-    if (swap && S.bibles[0] === swap[0] && S.info.bibles.some((b) => b.abbr === swap[1])) S.bibles[0] = swap[1];
+    // only content in the new language: Bibles, commentaries, works, tabs
+    S.bibles = [];
+    enforceLanguage();
+    ensureSpanishModules();
     await renderChapter(); selectVerse(S.verse);
     if (S.drawer) { const d = S.drawer; S.drawer = null; openDrawer(d); }
   }
@@ -434,7 +464,7 @@ function renderChips() {
   const el = $("#bible-chips");
   el.innerHTML = S.bibles.map((b, i) =>
     `<span class="chip on" data-b="${b}" title="${esc(S.info.bibles.find((x) => x.abbr === b)?.name)}">${b}${i > 0 ? '<svg class="x" data-remove="' + b + '"><use href="#i-x"/></svg>' : ""}</span>`
-  ).join("") + (S.bibles.length < S.info.bibles.length ? `<button class="chip add" id="add-bible" title="Add a parallel Bible"><svg><use href="#i-plus"/></svg>Parallel</button>` : "");
+  ).join("") + (S.bibles.length < langBibles().length ? `<button class="chip add" id="add-bible" title="Add a parallel Bible"><svg><use href="#i-plus"/></svg>Parallel</button>` : "");
 }
 
 function selectVerse(v, { scroll = false, fromNav = false } = {}) {
@@ -497,6 +527,7 @@ async function renderStudy() {
   const id = vid(S.book, S.chapter, S.verse);
   const token = (renderStudy.token = (renderStudy.token || 0) + 1);
   const stale = () => token !== renderStudy.token;
+  if (!tabAllowed(S.tab)) { S.tab = "verse"; $$("#study-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === S.tab)); }
   try {
     switch (S.tab) {
       case "verse": await renderVerseStudy(stale); break;
@@ -523,7 +554,7 @@ async function renderStudy() {
         const d = await rpc("compare", { id });
         if (stale()) return;
         head.innerHTML = `<h3>Compare · ${esc(d.label)}</h3>`;
-        body.innerHTML = d.items.map((it) =>
+        body.innerHTML = d.items.filter((it) => inLang(S.info.bibles.find((b) => b.abbr === it.abbr))).map((it) =>
           `<div class="cmp-item"><b>${esc(it.abbr)}</b><small>${esc(it.name)}</small><div class="${U.settings.redLetter ? "red-letter" : ""}">${segsHtml(it.segs)}</div></div>`).join("");
         break;
       }
@@ -550,8 +581,8 @@ async function renderVerseStudy(stale) {
     rpc("hymns", { book: S.book, chapter: S.chapter, verse: S.verse }).catch(() => ({ verse: [] })),
   ]);
   if (stale()) return;
-  const want = [...new Set([...S.bibles, "KJV", getLang() === "es" ? "RV1909" : null].filter(Boolean))];
-  const texts = cmp.items.filter((it) => want.includes(it.abbr)).sort((a, b) => want.indexOf(a.abbr) - want.indexOf(b.abbr));
+  const want = [...new Set([...S.bibles, getLang() === "es" ? "RV1909" : "KJV"])];
+  const texts = cmp.items.filter((it) => want.includes(it.abbr) && inLang(S.info.bibles.find((b) => b.abbr === it.abbr))).sort((a, b) => want.indexOf(a.abbr) - want.indexOf(b.abbr));
   // original-language words (from the KJV with Strong's numbers)
   const kjv = cmp.items.find((it) => it.abbr === "KJV");
   const words = [];
@@ -584,11 +615,12 @@ async function renderVerseStudy(stale) {
     : `<p class="muted">No installed commentary speaks to this verse. <a href="#" data-open-modules="commentary">Add commentaries</a>.</p>`}
     ${speak.length > 1 ? `<button class="btn ghost sm" data-compare-comms>Compare side by side</button>` : ""}</section>`;
   if (xr.items?.length) html += `<section class="vs-sec"><h4>Cross references</h4>${xr.items.slice(0, 8).map((x) => `<button class="xref" data-goto="${x.start}"><b>${esc(x.label)}</b><span>${esc(x.text)}</span></button>`).join("")}${xr.items.length > 8 ? `<button class="link-btn" data-tab-go="xrefs">All ${xr.items.length} cross references →</button>` : ""}</section>`;
-  if (hy.verse?.length) html += `<section class="vs-sec"><h4>Hymns on this verse</h4>${hy.verse.map((h) => `<div class="vs-hymn"><b>${esc(h.verses[0][0] || h.title)}</b><small>${esc(h.author)}</small></div>`).join("")}<button class="link-btn" data-tab-go="hymns">Open hymns →</button></section>`;
-  const ill = await illustrationsFor(id).catch(() => []);
+  const es = getLang() === "es"; // hymns, Spurgeon's illustrations and the topical Bibles exist only in English
+  if (hy.verse?.length && !es) html +=`<section class="vs-sec"><h4>Hymns on this verse</h4>${hy.verse.map((h) => `<div class="vs-hymn"><b>${esc(h.verses[0][0] || h.title)}</b><small>${esc(h.author)}</small></div>`).join("")}<button class="link-btn" data-tab-go="hymns">Open hymns →</button></section>`;
+  const ill = es ? [] : await illustrationsFor(id).catch(() => []);
   if (stale()) return;
   if (ill.length) html += `<section class="vs-sec"><h4>Illustrations <small>Spurgeon</small></h4>${ill.slice(0, 4).map((x) => `<article class="vs-comm"><header><b>${esc(x.title)}</b><small>${esc(x.source || "")}</small></header><p>${esc(x.text.length > 360 ? x.text.slice(0, x.text.lastIndexOf(" ", 360)) + "…" : x.text)}</p></article>`).join("")}</section>`;
-  const topics = await topicsFor(id).catch(() => []);
+  const topics = es ? [] : await topicsFor(id).catch(() => []);
   if (stale()) return;
   const conf = await confessionsFor(id).catch(() => []);
   if (stale()) return;
@@ -620,7 +652,7 @@ function setSel(shelf, v) {
 
 function commTabs(shelf = curShelf()) {
   // user's tab order; newly installed ones are appended
-  const mine = S.info.commentaries.filter((c) => shelfOf(c) === shelf);
+  const mine = S.info.commentaries.filter((c) => shelfOf(c) === shelf && inLang(c));
   const all = mine.map((c) => c.abbr);
   const order = (U.settings[SHELF[shelf].order] || []).filter((a) => all.includes(a));
   for (const a of all) if (!order.includes(a) && !(U.settings.hiddenTabs || []).includes(a)) order.push(a);
@@ -827,7 +859,7 @@ async function renderAges(stale, tabs, shelf) {
       <div class="comm-row"><h3 class="grow">${esc(refLabel(id))}</h3><span class="muted" style="font-size:12px">How the church has read this verse</span>
         <div class="seg mini-seg" title="Commentary text size"><button data-ss="-1">A−</button><button data-ss="1">A+</button></div></div></div>`;
   body.innerHTML = '<p class="muted">Gathering every commentary and work on this verse…</p>';
-  const all = S.info.commentaries.filter((c) => c.books.includes(S.book));
+  const all = S.info.commentaries.filter((c) => c.books.includes(S.book) && inLang(c));
   const found = [];
   for (const c of all) {
     try {
@@ -1121,6 +1153,7 @@ async function openDrawer(name) {
 
 function renderSearchDrawer() {
   const q = S.search;
+  if (!langBibles().some((b) => b.abbr === q.bible)) q.bible = S.bibles[0];
   $("#drawer-body").innerHTML = `
     <form id="search-form">
       <input class="field" id="search-q" placeholder="Words, &quot;a phrase&quot;, believ*, or G2316" value="${esc(q.query)}" />
@@ -1131,7 +1164,7 @@ function renderSearchDrawer() {
         <select id="search-scope">
           ${[["all", "Whole Bible"], ["ot", "Old Testament"], ["nt", "New Testament"], [`book:${S.book}`, bookName(S.book)]].map(([v, l]) => `<option value="${v}" ${q.scope === v ? "selected" : ""}>${esc(l)}</option>`).join("")}
         </select>
-        <select id="search-bible">${S.info.bibles.map((b) => `<option ${q.bible === b.abbr ? "selected" : ""}>${b.abbr}</option>`).join("")}</select>
+        <select id="search-bible">${langBibles().map((b) => `<option ${q.bible === b.abbr ? "selected" : ""}>${b.abbr}</option>`).join("")}</select>
       </div>
       <button class="btn" style="width:100%;justify-content:center">Search</button>
     </form>
@@ -1288,7 +1321,7 @@ async function installModule(meta, { quiet = false } = {}) {
 
 /** Install every module of a catalogue section (asks once to confirm). */
 async function installAll(kind, btn) {
-  const todo = (CATALOG.list || []).filter((m) => catKind(m) === kind && !(U.modules || []).some((x) => x.abbr === m.abbr));
+  const todo = (CATALOG.list || []).filter((m) => catKind(m) === kind && inLang(m) && !(U.modules || []).some((x) => x.abbr === m.abbr));
   if (!todo.length) return toast("Everything in this section is already installed.");
   if (btn.dataset.confirm !== "1") {
     const mb = todo.reduce((a, m) => a + (m.size || 0), 0) / 1e6;
@@ -1349,15 +1382,16 @@ function renderLibrary(body) {
     ${kind === "bible" ? `<div style="margin-top:8px;display:flex;gap:6px"><button class="btn ghost" data-open-bible="${r.abbr}">Open</button><button class="btn ghost" data-parallel="${r.abbr}">Add as parallel</button></div>` : ""}
     ${installed.has(r.abbr) ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn ghost" data-remove-module="${esc(r.abbr)}"><svg><use href="#i-trash"/></svg>Remove</button>${platform !== "desktop" ? `<button class="btn ghost" data-keep-offline="${esc(r.abbr)}" ${(U.modules || []).find((m) => m.abbr === r.abbr)?.offline ? "disabled" : ""}>${(U.modules || []).find((m) => m.abbr === r.abbr)?.offline ? "✓ Offline" : "Keep offline"}</button>` : ""}</div>` : ""}</div>`;
   const q = CATALOG.q.toLowerCase();
-  const inSection = (CATALOG.list || []).filter((m) => catKind(m) === CATALOG.type);
+  const inSection = (CATALOG.list || []).filter((m) => catKind(m) === CATALOG.type && inLang(m));
   const eras = [...new Set(inSection.map((m) => m.era).filter(Boolean))].sort();
   const rows = inSection.filter((m) =>
     (CATALOG.era === "all" || m.era === CATALOG.era) &&
     (!q || `${m.name} ${m.author} ${m.era} ${(m.titles || []).join(" ")}`.toLowerCase().includes(q)));
-  const counts = Object.fromEntries(CAT_SECTIONS.map(([k]) => [k, (CATALOG.list || []).filter((m) => catKind(m) === k).length]));
+  const counts = Object.fromEntries(CAT_SECTIONS.map(([k]) => [k, (CATALOG.list || []).filter((m) => catKind(m) === k && inLang(m)).length]));
   const books = (m) => !m.books ? "" : m.books.length === 66 ? "whole Bible" : m.books.length > 3 ? `${m.books.length} books` : m.books.map((b) => bookName(b)).join(", ");
   const [, secTitle, secHelp] = CAT_SECTIONS.find(([k]) => k === CATALOG.type);
-  const mine = (shelf) => S.info.commentaries.filter((c) => shelfOf(c) === shelf);
+  const mine = (shelf) => S.info.commentaries.filter((c) => shelfOf(c) === shelf && inLang(c));
+  const dictsHere = S.info.dictionaries.filter(inLang);
   body.innerHTML = `
     <div class="cat-tabs" role="tablist">${CAT_SECTIONS.map(([k, label]) =>
       `<button role="tab" data-cat-type="${k}" class="${CATALOG.type === k ? "on" : ""}">${label}${CATALOG.list ? ` <span>${counts[k]}</span>` : ""}</button>`).join("")}</div>
@@ -1382,8 +1416,8 @@ function renderLibrary(body) {
     <button class="btn ghost sm" data-offline-pack style="margin:4px 0 8px" title="Interlinear, word study, confessions, topics, illustrations, maps, dictionaries, search by meaning and your installed modules">⬇ Download everything for offline use</button>
     <div class="res-type res-type-row"><span>Commentaries (${mine("commentary").length})</span>${(U.modules || []).some((m) => shelfOf(m) === "commentary") ? `<button class="link-btn" data-remove-all="commentary">Remove all</button>` : ""}</div>${mine("commentary").map((c) => card(c, "comm")).join("")}
     <div class="res-type res-type-row"><span>Works &amp; sermons (${mine("works").length})</span>${(U.modules || []).some((m) => shelfOf(m) === "works") ? `<button class="link-btn" data-remove-all="works">Remove all</button>` : ""}</div>${mine("works").map((c) => card(c, "work")).join("") || '<p class="muted" style="font-size:12.5px">None installed yet.</p>'}
-    <div class="res-type">Dictionaries (${S.info.dictionaries.length})</div>${S.info.dictionaries.map((c) => card(c, "dict")).join("")}
-    <div class="res-type">Bibles</div>${S.info.bibles.map((b) => card(b, "bible", S.bibles.includes(b.abbr))).join("")}
+    <div class="res-type">Dictionaries (${dictsHere.length})</div>${dictsHere.map((c) => card(c, "dict")).join("")}
+    <div class="res-type">Bibles</div>${langBibles().map((b) => card(b, "bible", S.bibles.includes(b.abbr))).join("")}
     <div class="res-type">Lexicon &amp; tools</div>
     <div class="res-card"><b>Strong's Hebrew &amp; Greek Dictionaries</b><small>14,197 entries, keyed to the KJV text</small></div>
     <div class="res-card"><b>Cross references</b><small>340,000 links from OpenBible.info, ranked by votes</small></div>`;
@@ -1440,6 +1474,8 @@ const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "
 async function renderDevotional() {
   const el = $("#devo");
   if (!el) return;
+  el.hidden = getLang() === "es"; // Spurgeon's Morning and Evening is only in English
+  if (el.hidden) return;
   if (!DEVO.date) { DEVO.date = new Date(); DEVO.time = DEVO.date.getHours() < 15 ? "am" : "pm"; }
   const d = DEVO.date;
   const key = `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${DEVO.time}`;
@@ -2091,14 +2127,14 @@ function bindEvents() {
     const rm = e.target.closest("[data-remove]");
     if (rm) { S.bibles = S.bibles.filter((b) => b !== rm.dataset.remove); return renderChapter().then(() => selectVerse(S.verse)); }
     if (e.target.closest("#add-bible")) {
-      const next = S.info.bibles.find((b) => !S.bibles.includes(b.abbr));
+      const next = langBibles().find((b) => !S.bibles.includes(b.abbr));
       if (next) { S.bibles.push(next.abbr); renderChapter().then(() => selectVerse(S.verse)); }
       return;
     }
     const chip = e.target.closest(".chip[data-b]");
     if (chip && S.bibles.length === 1) {
       // cycle the primary translation
-      const all = S.info.bibles.map((b) => b.abbr);
+      const all = langBibles().map((b) => b.abbr);
       S.bibles = [all[(all.indexOf(chip.dataset.b) + 1) % all.length]];
       renderChapter().then(() => selectVerse(S.verse));
       status(`Switched to ${S.bibles[0]}`);
@@ -3325,7 +3361,7 @@ async function searchWorks(query, out, scope = S.search.scope, confirmed = false
   }
   const words = query.toLowerCase().replace(/["“”]/g, "").split(/\s+/).filter(Boolean);
   const phrase = /^".+"$|^“.+”$/.test(query.trim()) ? query.trim().slice(1, -1).toLowerCase() : null;
-  const mods = U.modules || [];
+  const mods = (U.modules || []).filter(inLang);
   if (!mods.length) { out.innerHTML = '<p class="muted">Install commentaries or works from the Library first.</p>'; return; }
   const hits = [];
   const token = (searchWorks.token = (searchWorks.token || 0) + 1);
@@ -3504,6 +3540,7 @@ async function confessionsFor(id) {
   const out = [];
   for (const [doc0, i] of v) {
     const doc = confDoc(ix, doc0);
+    if (getLang() === "es" && !doc.endsWith("-es")) continue; // no Spanish version yet
     const d = await dataFile("confessions", `${doc}.json`).catch(() => null);
     const u = d?.units[i];
     if (u) { const t = confText(u.html); out.push({ doc, i, title: d.title, label: u.label, snip: t.length > 180 ? t.slice(0, t.lastIndexOf(" ", 180)) + "…" : t }); }
@@ -3537,11 +3574,11 @@ async function renderConfessions(body) {
   const groups = { Creed: "Ancient creeds", Confession: "Confessions", Canon: "Confessions & articles", Catechism: "Catechisms", HenrysCatechism: "Catechisms explained" };
   const by = {};
   const es = getLang() === "es";
-  const hasEs = new Set(ix.docs.filter((d) => d.lang === "es").map((d) => d.of));
   for (const d of ix.docs) {
-    if (es ? hasEs.has(d.id) : d.lang === "es") continue; // one version of each document per language
+    if (es ? d.lang !== "es" : d.lang === "es") continue; // only documents in the interface language
     (by[groups[d.kind] || "Other"] ||= []).push(d);
   }
+  if (!Object.keys(by).length) { body.innerHTML = '<p class="muted">Los credos y confesiones en español se están traduciendo y aparecerán aquí pronto.</p>'; return; }
   body.innerHTML = `<p class="muted" style="font-size:12.5px">Historic creeds, confessions and catechisms. Proof texts open the verse; every verse's study page shows which articles cite it.</p>` +
     Object.entries(by).map(([g, ds]) => `<div class="res-type">${esc(g)}</div>${ds.map((d) => `<button class="xref" data-conf-open="${esc(d.id)}"><b>${esc(d.title)}</b><span>${esc([d.year, (d.authors || []).join(", "), `${d.units} ${d.kind === "Catechism" || d.kind === "HenrysCatechism" ? "questions" : "articles"}`].filter(Boolean).join(" · "))}</span></button>`).join("")}`).join("");
 }
@@ -3615,8 +3652,8 @@ async function renderFamily(body) {
   const vs = await rpc("verses", { bible: S.bibles[0], refs });
   const qs = FAMILY_Q[n % FAMILY_Q.length];
   let hy = await rpc("hymns", { book: bookOf(a), chapter: Math.floor(a / 1000) % 1000, verse: a % 1000 }).catch(() => null);
-  let hymn = hy?.verse?.[0] || hy?.chapter?.[0];
-  if (!hymn) { hy = await rpc("hymns", { book: 19, chapter: (n % 150) + 1, verse: 1 }).catch(() => null); hymn = hy?.verse?.[0] || hy?.chapter?.[0]; }
+  let hymn = getLang() === "es" ? null : hy?.verse?.[0] || hy?.chapter?.[0]; // the hymns are English
+  if (!hymn && getLang() !== "es") { hy = await rpc("hymns", { book: 19, chapter: (n % 150) + 1, verse: 1 }).catch(() => null); hymn = hy?.verse?.[0] || hy?.chapter?.[0]; }
   const label = `${refLabel(a)}–${z % 1000}`;
   body.innerHTML = `<div class="family">
     <div class="family-nav"><button class="btn ghost sm" data-family-shift="-1">‹ Yesterday</button><span>${new Date(Date.now() + (U.settings.familyShift || 0) * 864e5).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</span><button class="btn ghost sm" data-family-shift="1">Tomorrow ›</button></div>
@@ -3663,7 +3700,7 @@ async function liveJoin(code) {
   const follow = (raw) => {
     try {
       const m = JSON.parse(raw);
-      if (m.bible && S.info.bibles.some((b) => b.abbr === m.bible) && S.bibles[0] !== m.bible && !S.bibles.includes(m.bible)) S.bibles = [m.bible];
+      if (m.bible && langBibles().some((b) => b.abbr === m.bible) && S.bibles[0] !== m.bible && !S.bibles.includes(m.bible)) S.bibles = [m.bible];
       const id = +m.id;
       go(bookOf(id), Math.floor(id / 1000) % 1000, id % 1000);
     } catch {}
@@ -3726,7 +3763,6 @@ async function boot() {
   try {
     await rpc("set_lang", { lang: U.settings.lang });
     S.info = await rpc("info");
-    if (U.settings.lang === "es" && !U.last?.bibles && S.info.bibles.some((b) => b.abbr === "RV1909")) S.bibles = ["RV1909"];
     if ((U.modules || []).length) { await registerModules(); loadCatalog(); /* picks up module updates */ }
     const ver = `v${S.info.version}`;
     $("#status-platform").textContent = `${{ desktop: "Desktop", android: "Android", ios: "iPad", web: "Web · WebAssembly" }[platform]} · ${ver}`;
@@ -3745,9 +3781,10 @@ async function boot() {
     return;
   }
   const last = U.last;
-  if (last?.bibles?.length) S.bibles = last.bibles.filter((b) => S.info.bibles.some((x) => x.abbr === b));
-  if (!S.bibles.length) S.bibles = [S.info.bibles[0].abbr];
+  if (last?.bibles?.length) S.bibles = last.bibles.filter((b) => langBibles().some((x) => x.abbr === b));
   if (last?.tab) S.tab = last.tab;
+  enforceLanguage(); // only Bibles and tabs in the interface language
+  ensureSpanishModules();
   if (S.info.commentaries.some((c) => c.abbr === U.settings.comm)) S.comm = U.settings.comm;
   if (S.info.commentaries.some((c) => c.abbr === U.settings.work)) S.work = U.settings.work;
   // deep link: #jn3:16
