@@ -72,6 +72,26 @@ jobs:
           "$BT/apksigner" verify Rust-Sword-Android.apk && ls -la Rust-Sword-Android.apk
       - uses: actions/upload-artifact@v4
         with: { name: Rust-Sword-Android, path: Rust-Sword-Android.apk }
+      # Google Play needs an App Bundle (.aab) signed with the upload key (the same release key).
+      - name: Build and sign the Play Store bundle (.aab)
+        if: env.SIGNED == 'release'
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          for attempt in 1 2 3; do
+            if cargo tauri android build --aab --ci --target aarch64 --target armv7; then break; fi
+            [ $attempt = 3 ] && exit 1; sleep 90
+          done
+          AAB=$(find src-tauri/gen/android/app/build/outputs/bundle -name '*.aab' | head -1)
+          echo "$KS_B64" | base64 -d > release.jks
+          jarsigner -keystore release.jks -storepass "$KS_PASS" -keypass "$KS_PASS" -signedjar Rust-Sword-PlayStore.aab "$AAB" "$KS_ALIAS"
+          rm release.jks
+          jarsigner -verify Rust-Sword-PlayStore.aab | tail -1
+      - uses: actions/upload-artifact@v4
+        if: env.SIGNED == 'release'
+        with: { name: Rust-Sword-PlayStore-bundle, path: Rust-Sword-PlayStore.aab }
       - name: Attach to the release
         if: startsWith(github.ref, 'refs/tags/') && env.SIGNED == 'release'
         env:

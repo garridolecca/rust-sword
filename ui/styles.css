@@ -636,3 +636,40 @@ html.standalone .statusbar { padding-bottom: env(safe-area-inset-bottom, 0px); h
 .tl-era:nth-child(odd) { background: rgba(127, 127, 127, .07); }
 .tl-mark { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: #d97706; box-shadow: 0 0 0 2px rgba(217, 119, 6, .25); }
 .xref.tl-here b { color: #b45309; }
+
+/* ---- interlinear */
+.il { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 6px 0 12px; }
+.il-w { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 6px; border-radius: 6px; border: 1px solid transparent; background: none; font: inherit; color: inherit; cursor: pointer; min-width: 2.2em; }
+.il-w:hover { border-color: var(--border); background: var(--surface); }
+.il-o { font-family: "SBL Hebrew", "Ezra SIL", "Times New Roman", serif; font-size: 1.05em; line-height: 1.5; }
+.il-heb .il-o { font-size: 1.25em; }
+.il-g { font-size: 11.5px; color: var(--text-2); max-width: 11em; text-align: center; line-height: 1.25; font-family: var(--ui-font, system-ui); }
+.il-m { font-size: 10px; color: var(--text-3); font-family: var(--ui-font, system-ui); white-space: nowrap; }
+.il-big .il-o { font-size: 1.35em; }
+.il-big.il-heb .il-o { font-size: 1.6em; }
+.il-verse { display: block; margin-bottom: 4px; }
+.il-verse .il { border-left: 2px solid var(--border); padding-left: 8px; }
+.il-verse .il-heb { border-left: 0; border-right: 2px solid var(--border); padding: 0 8px 0 0; }
+
+/* ---- ask the library */
+.ask-head { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 10px; }
+.ask-head small { color: var(--text-3); font-size: 12px; }
+.ask-card { border: 1px solid var(--border); border-left: 3px solid var(--accent); border-radius: 8px; padding: 8px 10px; margin-bottom: 8px; background: var(--surface); }
+.ask-card p { margin: 0 0 4px; font-size: 13.5px; line-height: 1.5; }
+.ask-card footer { font-size: 12px; }
+
+/* ---- live sharing */
+.live-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #e5484d; margin-right: 6px; vertical-align: middle; animation: live-pulse 1.6s infinite; }
+@keyframes live-pulse { 50% { opacity: .35; } }
+.live-qr { width: 220px; max-width: 70%; margin: 10px auto; background: #fff; padding: 6px; border-radius: 8px; }
+.live-qr svg { width: 100%; height: auto; display: block; }
+.live-code { text-align: center; font-size: 15px; letter-spacing: .08em; }
+.live-sec { margin-bottom: 18px; }
+.live-bar { position: fixed; left: 50%; bottom: 34px; transform: translateX(-50%); z-index: 60; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 24px rgba(0,0,0,.18); border-radius: 999px; padding: 6px 8px 6px 14px; display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.live-bar small { color: var(--text-3); }
+.live-full { position: fixed; inset: 0; z-index: 100; background: #fff; color: #111; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; cursor: pointer; padding: 16px; }
+.live-full > div { width: min(70vh, 80vw); }
+.live-full svg { width: 100%; height: auto; }
+.live-full p { font-size: 28px; margin: 0; }
+.live-full b { font-size: 48px; letter-spacing: .12em; }
+.live-full small { font-size: 14px; color: #555; word-break: break-all; text-align: center; }

@@ -70,32 +70,32 @@
     <section id="win" hidden>
       <a class="big" href="https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Windows-Setup.exe">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
-        Download for Windows
+        <span data-es="Descargar para Windows">Download for Windows</span>
       </a>
-      <div class="meta">Windows 10 and 11 · 64-bit · about 17 MB</div>
+      <div class="meta" data-es="Windows 10 y 11 · 64 bits · unos 17 MB">Windows 10 and 11 · 64-bit · about 17 MB</div>
       <ol>
-        <li><b>Open</b> the downloaded file <code>Rust-Sword-Windows-Setup.exe</code>.</li>
-        <li>If Windows says <i>"Windows protected your PC"</i>, click <b>More info</b>, then <b>Run anyway</b>. (The app is not yet signed with a paid certificate.)</li>
-        <li>Click <b>Install</b>. Rust-Sword appears in your Start menu. No admin rights needed.</li>
+        <li data-es="&lt;b&gt;Abre&lt;/b&gt; el archivo descargado &lt;code&gt;Rust-Sword-Windows-Setup.exe&lt;/code&gt;."><b>Open</b> the downloaded file <code>Rust-Sword-Windows-Setup.exe</code>.</li>
+        <li data-es="Si Windows dice &lt;i&gt;&quot;Windows protegió tu PC&quot;&lt;/i&gt;, haz clic en &lt;b&gt;Más información&lt;/b&gt; y luego en &lt;b&gt;Ejecutar de todas formas&lt;/b&gt;. (La aplicación todavía no está firmada con un certificado de pago.)">If Windows says <i>"Windows protected your PC"</i>, click <b>More info</b>, then <b>Run anyway</b>. (The app is not yet signed with a paid certificate.)</li>
+        <li data-es="Haz clic en &lt;b&gt;Instalar&lt;/b&gt;. Rust-Sword aparece en el menú Inicio. No necesitas permisos de administrador.">Click <b>Install</b>. Rust-Sword appears in your Start menu. No admin rights needed.</li>
       </ol>
-      <details><summary>Windows blocks it completely?</summary>
-        <p>Some PCs have <b>Smart App Control</b> turned on, which blocks all unsigned apps. Use the <a href="./">web version</a> instead: it has the same features and saves your notes in the browser.</p>
+      <details><summary data-es="¿Windows lo bloquea por completo?">Windows blocks it completely?</summary>
+        <p data-es="Algunas computadoras tienen activado &lt;b&gt;Control inteligente de aplicaciones&lt;/b&gt;, que bloquea toda aplicación sin firma. Usa la &lt;a href=&quot;./&quot;&gt;versión web&lt;/a&gt;: tiene las mismas funciones y guarda tus notas en el navegador.">Some PCs have <b>Smart App Control</b> turned on, which blocks all unsigned apps. Use the <a href="./">web version</a> instead: it has the same features and saves your notes in the browser.</p>
       </details>
     </section>
 
     <section id="mac" hidden>
       <a class="big" href="https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Mac.dmg">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
-        Download for Mac
+        <span data-es="Descargar para Mac">Download for Mac</span>
       </a>
-      <div class="meta">Apple Silicon and Intel · macOS 10.15 or later · about 27 MB</div>
+      <div class="meta" data-es="Apple Silicon e Intel · macOS 10.15 o posterior · unos 27 MB">Apple Silicon and Intel · macOS 10.15 or later · about 27 MB</div>
       <ol>
-        <li><b>Open</b> <code>Rust-Sword-Mac.dmg</code> and drag <b>Rust-Sword</b> into <b>Applications</b>.</li>
-        <li>Open Rust-Sword from Applications. If macOS says it <i>"cannot be opened"</i>, click <b>Done</b>.</li>
-        <li>Go to <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b> next to Rust-Sword. You only do this once.</li>
+        <li data-es="&lt;b&gt;Abre&lt;/b&gt; &lt;code&gt;Rust-Sword-Mac.dmg&lt;/code&gt; y arrastra &lt;b&gt;Rust-Sword&lt;/b&gt; a &lt;b&gt;Aplicaciones&lt;/b&gt;."><b>Open</b> <code>Rust-Sword-Mac.dmg</code> and drag <b>Rust-Sword</b> into <b>Applications</b>.</li>
+        <li data-es="Abre Rust-Sword desde Aplicaciones. Si macOS dice que &lt;i&gt;&quot;no se puede abrir&quot;&lt;/i&gt;, haz clic en &lt;b&gt;OK&lt;/b&gt;.">Open Rust-Sword from Applications. If macOS says it <i>"cannot be opened"</i>, click <b>Done</b>.</li>
+        <li data-es="Ve a &lt;b&gt;Ajustes del Sistema → Privacidad y seguridad&lt;/b&gt;, baja y haz clic en &lt;b&gt;Abrir de todos modos&lt;/b&gt; junto a Rust-Sword. Solo se hace una vez.">Go to <b>System Settings → Privacy &amp; Security</b>, scroll down and click <b>Open Anyway</b> next to Rust-Sword. You only do this once.</li>
       </ol>
-      <details><summary>macOS says the app "is damaged"?</summary>
-        <p>That is macOS quarantining an app that isn't from the App Store. Open <b>Terminal</b>, paste this line and press Return, then open the app again:</p>
+      <details><summary data-es="¿macOS dice que la aplicación &quot;está dañada&quot;?">macOS says the app "is damaged"?</summary>
+        <p data-es="Es macOS poniendo en cuarentena una aplicación que no viene de la App Store. Abre &lt;b&gt;Terminal&lt;/b&gt;, pega esta línea, pulsa Retorno y vuelve a abrir la aplicación:">That is macOS quarantining an app that isn't from the App Store. Open <b>Terminal</b>, paste this line and press Return, then open the app again:</p>
         <p><code>xattr -cr /Applications/Rust-Sword.app</code></p>
       </details>
     </section>
@@ -103,32 +103,32 @@
     <section id="ios" hidden>
       <a class="big" href="./">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><path d="M11 18h2"/></svg>
-        Open Rust-Sword in Safari
+        <span data-es="Abrir Rust-Sword en Safari">Open Rust-Sword in Safari</span>
       </a>
-      <div class="meta">iPad and iPhone · iPadOS / iOS 16.4 or later · works offline after first use</div>
+      <div class="meta" data-es="iPad y iPhone · iPadOS / iOS 16.4 o posterior · funciona sin internet después del primer uso">iPad and iPhone · iPadOS / iOS 16.4 or later · works offline after first use</div>
       <ol>
-        <li>Open <b>garridolecca.github.io/rust-sword</b> in <b>Safari</b> on your iPad or iPhone (the button above).</li>
-        <li>Tap the <b>Share</b> button <span aria-hidden="true">(the square with an arrow)</span>, then <b>Add to Home Screen</b>.</li>
-        <li>Tap <b>Add</b>. Rust-Sword appears on your home screen and opens full screen, like any app.</li>
+        <li data-es="Abre &lt;b&gt;garridolecca.github.io/rust-sword&lt;/b&gt; en &lt;b&gt;Safari&lt;/b&gt; en tu iPad o iPhone (el botón de arriba).">Open <b>garridolecca.github.io/rust-sword</b> in <b>Safari</b> on your iPad or iPhone (the button above).</li>
+        <li data-es="Toca el botón &lt;b&gt;Compartir&lt;/b&gt; &lt;span aria-hidden=&quot;true&quot;&gt;(el cuadro con una flecha)&lt;/span&gt; y luego &lt;b&gt;Agregar a pantalla de inicio&lt;/b&gt;.">Tap the <b>Share</b> button <span aria-hidden="true">(the square with an arrow)</span>, then <b>Add to Home Screen</b>.</li>
+        <li data-es="Toca &lt;b&gt;Agregar&lt;/b&gt;. Rust-Sword aparece en tu pantalla de inicio y se abre a pantalla completa, como cualquier aplicación.">Tap <b>Add</b>. Rust-Sword appears on your home screen and opens full screen, like any app.</li>
       </ol>
-      <details><summary>Is this the same as the App Store version?</summary>
-        <p>It's the same app, with all its features: Bibles, commentaries, hymns, notes and Google Drive sync. A native App Store version needs an Apple developer account and is planned.</p>
+      <details><summary data-es="¿Es igual que la versión de la App Store?">Is this the same as the App Store version?</summary>
+        <p data-es="Es la misma aplicación, con todas sus funciones: Biblias, comentarios, himnos, notas y sincronización con Google Drive. Una versión nativa para la App Store necesita una cuenta de desarrollador de Apple y está planeada.">It's the same app, with all its features: Bibles, commentaries, hymns, notes and Google Drive sync. A native App Store version needs an Apple developer account and is planned.</p>
       </details>
     </section>
 
     <section id="android" hidden>
       <a class="big" href="https://github.com/garridolecca/rust-sword/releases/latest/download/Rust-Sword-Android.apk">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/></svg>
-        Download for Android
+        <span data-es="Descargar para Android">Download for Android</span>
       </a>
-      <div class="meta">Android 7 or later · phones and tablets · works offline</div>
+      <div class="meta" data-es="Android 7 o posterior · teléfonos y tabletas · funciona sin internet">Android 7 or later · phones and tablets · works offline</div>
       <ol>
-        <li><b>Tap the button</b> on your phone and open <code>Rust-Sword-Android.apk</code> when it finishes downloading.</li>
-        <li>If Android asks, allow your browser to <b>install unknown apps</b> (Settings opens; switch it on, then go back).</li>
-        <li>Tap <b>Install</b>. Rust-Sword appears with your other apps.</li>
+        <li data-es="&lt;b&gt;Toca el botón&lt;/b&gt; en tu teléfono y abre &lt;code&gt;Rust-Sword-Android.apk&lt;/code&gt; cuando termine de descargarse."><b>Tap the button</b> on your phone and open <code>Rust-Sword-Android.apk</code> when it finishes downloading.</li>
+        <li data-es="Si Android lo pide, permite que tu navegador &lt;b&gt;instale aplicaciones desconocidas&lt;/b&gt; (se abre Ajustes; actívalo y vuelve atrás).">If Android asks, allow your browser to <b>install unknown apps</b> (Settings opens; switch it on, then go back).</li>
+        <li data-es="Toca &lt;b&gt;Instalar&lt;/b&gt;. Rust-Sword aparece junto a tus otras aplicaciones.">Tap <b>Install</b>. Rust-Sword appears with your other apps.</li>
       </ol>
-      <details><summary>Play Protect warns about the app?</summary>
-        <p>Google warns about apps installed from outside the Play Store. Tap <b>More details → Install anyway</b>. The app is open source; you can read every line of it on GitHub.</p>
+      <details><summary data-es="¿Play Protect advierte sobre la aplicación?">Play Protect warns about the app?</summary>
+        <p data-es="Google advierte sobre aplicaciones instaladas fuera de la Play Store. Toca &lt;b&gt;Más detalles → Instalar de todas formas&lt;/b&gt;. La aplicación es de código abierto; puedes leer cada línea en GitHub.">Google warns about apps installed from outside the Play Store. Tap <b>More details → Install anyway</b>. The app is open source; you can read every line of it on GitHub.</p>
       </details>
     </section>
   </div>
@@ -141,6 +141,9 @@
       <div><b data-es="Buscar por significado">Search by meaning</b><span data-es="Escribe “Dios nunca me deja” y encuentra los versículos, aunque usen otras palabras. En inglés y español.">Type “God will never leave me” and find the verses, even in other words. English and Spanish.</span></div>
       <div><b data-es="Preparar sermones">Sermon builder</b><span data-es="Junta versículos, citas e ilustraciones de Spurgeon en un bosquejo y expórtalo a Word con notas.">Gather verses, quotes and Spurgeon illustrations into an outline and export it to Word with footnotes.</span></div>
       <div><b data-es="Tus notas a salvo">Your notes, safe</b><span data-es="Notas, resaltados, sermones y oraciones se guardan en tu Google Drive y vuelven al instalar en otro equipo.">Notes, highlights, sermons and prayers sync to your Google Drive and come back on any new device.</span></div>
+      <div><b data-es="Interlineal hebreo y griego">Hebrew &amp; Greek interlinear</b><span data-es="Cada palabra original con su número Strong, su análisis gramatical y la traducción de la KJV, debajo de cada versículo.">Every original word with its Strong's number, its grammar and the KJV's English, under each verse.</span></div>
+      <div><b data-es="Pregúntale a tu biblioteca">Ask your library</b><span data-es="Haz una pregunta y ve lo que dicen tus comentarios, con la cita y la fuente de cada pasaje.">Ask a question and see what your commentaries say, each passage quoted with its source.</span></div>
+      <div><b data-es="En vivo en la iglesia">Live in church</b><span data-es="La congregación escanea un código y sus teléfonos siguen cada versículo que abre el predicador.">The congregation scans a code and their phones follow every verse the preacher opens.</span></div>
       <div><b data-es="Mapas, temas y más">Maps, topics and more</b><span data-es="Mapas de cada capítulo, línea de tiempo, temas de Nave y Torrey, lectura en voz alta y modo presentación.">Chapter maps, a timeline, Nave's and Torrey's topics, read-aloud and a presentation mode.</span></div>
     </div>
   </div>

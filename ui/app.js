@@ -413,6 +413,13 @@ async function renderChapter() {
       body += `<span class="verse${vClass(r.id)}" data-v="${r.v}">${vn(r)}${segsHtml(segs)}</span> `;
     });
     body += "</p>";
+  } else if (U.settings.layout === "interlinear") {
+    const il = await interlinearChapter(S.book).catch(() => null);
+    for (const r of data.rows) {
+      const ws = il?.[r.id];
+      body += `<div class="verse line il-verse${vClass(r.id)}" data-v="${r.v}">${vn(r)}${segsHtml(r.texts[0])}${ws ? interlinearHtml(ws, S.book) : ""}</div>`;
+    }
+    if (!il) body = `<p class="muted">The interlinear needs an internet connection the first time.</p>` + body;
   } else {
     for (const r of data.rows) body += `<span class="verse line${vClass(r.id)}" data-v="${r.v}">${vn(r)}${segsHtml(r.texts[0])}</span>`;
   }
@@ -447,6 +454,7 @@ function selectVerse(v, { scroll = false, fromNav = false } = {}) {
   $("#status-ref").textContent = `${refLabel(vid(S.book, S.chapter, v))} · ${S.bibles.join(" | ")}`;
   renderStudy();
   persist();
+  if (LIVE.host) liveSend();
 }
 
 // ======================================================================== book picker
@@ -565,7 +573,10 @@ async function renderVerseStudy(stale) {
   const hl = U.highlights[id];
   let html = `<section class="vs-sec"><h4>Text</h4>${texts.map((it) => `<div class="vs-text"><b>${esc(it.abbr)}</b><div class="${U.settings.redLetter ? "red-letter" : ""}">${segsHtml(it.segs)}</div></div>`).join("")}</section>`;
   const lx = lex.filter((w) => w?.e);
-  if (lx.length) html += `<section class="vs-sec"><h4>Original words</h4><div class="vs-words">${lx.map((w) =>
+  const ilw = (await interlinearChapter(S.book).catch(() => null))?.[id];
+  if (stale()) return;
+  if (ilw) html += `<section class="vs-sec"><h4>Interlinear <small>${S.book < 40 ? "Hebrew (WLC)" : "Greek (Byzantine)"} · tap a word</small></h4>${interlinearHtml(ilw, S.book, true)}</section>`;
+  else if (lx.length) html += `<section class="vs-sec"><h4>Original words</h4><div class="vs-words">${lx.map((w) =>
     `<button class="vs-word" data-strong="${esc(w.n)}"><span class="lemma">${esc(w.e.lemma)}</span><small>${esc(w.e.xlit || "")} · ${esc(w.n)}</small><span class="en">“${esc(w.en)}”</span><span class="def">${esc((w.e.def || w.e.kjv || "").slice(0, 90))}</span></button>`).join("")}</div></section>`;
   html += `<section class="vs-sec"><h4>Commentaries &amp; works <small>${speak.length} speak to this verse</small></h4>${speak.length ? speak.map(({ c, x }) =>
     `<article class="vs-comm"><header><b>${esc(shortComm(c))}</b><small>${esc(c.author || c.name)}${c.year ? " · " + c.year : ""}</small></header><p>${clip(x.html)}</p><button class="age-open" data-comm-open="${esc(c.abbr)}" data-shelf="${shelfOf(c)}">Read in full →</button></article>`).join("")
@@ -932,7 +943,7 @@ async function openDrawer(name) {
   $$("#rail button").forEach((b) => b.classList.toggle("active", name ? b.dataset.drawer === name : b.dataset.mview === ($("#app").classList.contains("m-study") ? "study" : "bible")));
   $("#drawer").hidden = !name;
   if (!name) return;
-  const titles = { search: "Search", library: "Library", bookmarks: "Bookmarks", notes: "Notes & highlights", plan: "Today", about: "About Rust-Sword", settings: "Settings", sermon: "Sermon builder", prayer: "Prayer list" };
+  const titles = { search: "Search", library: "Library", bookmarks: "Bookmarks", notes: "Notes & highlights", plan: "Today", about: "About Rust-Sword", settings: "Settings", sermon: "Sermon builder", prayer: "Prayer list", live: "Live: share with the congregation" };
   $("#drawer-title").textContent = titles[name];
   const body = $("#drawer-body");
   switch (name) {
@@ -943,6 +954,7 @@ async function openDrawer(name) {
     case "plan": renderPlan(body); break;
     case "sermon": renderSermon(body); break;
     case "prayer": renderPrayer(body); break;
+    case "live": renderLive(body); break;
     case "settings": renderSettings(body); break;
     case "about": renderAbout(body); break;
   }
@@ -955,7 +967,7 @@ function renderSearchDrawer() {
       <input class="field" id="search-q" placeholder="Words, &quot;a phrase&quot;, believ*, or G2316" value="${esc(q.query)}" />
       <div class="form-row">
         <select id="search-mode">
-          ${[["all", "All words"], ["any", "Any word"], ["phrase", "Exact phrase"], ["strongs", "Strong's #"], ["meaning", "By meaning"], ["works", "In commentaries & works"]].map(([v, l]) => `<option value="${v}" ${q.mode === v ? "selected" : ""}>${l}</option>`).join("")}
+          ${[["all", "All words"], ["any", "Any word"], ["phrase", "Exact phrase"], ["strongs", "Strong's #"], ["meaning", "By meaning"], ["ask", "Ask the library (question)"], ["works", "In commentaries & works"]].map(([v, l]) => `<option value="${v}" ${q.mode === v ? "selected" : ""}>${l}</option>`).join("")}
         </select>
         <select id="search-scope">
           ${[["all", "Whole Bible"], ["ot", "Old Testament"], ["nt", "New Testament"], [`book:${S.book}`, bookName(S.book)]].map(([v, l]) => `<option value="${v}" ${q.scope === v ? "selected" : ""}>${esc(l)}</option>`).join("")}
@@ -974,6 +986,7 @@ async function runSearch() {
   if (!q.query.trim()) return;
   $("#search-results").innerHTML = '<p class="muted">Searching…</p>';
   if (q.mode === "works") { q.result = null; return searchWorks(q.query, $("#search-results")); }
+  if (q.mode === "ask") { q.result = null; return askLibrary(q.query, $("#search-results"), q.scope); }
   if (q.mode === "meaning") {
     q.result = null;
     $("#search-results").innerHTML = `<p class="muted">${SEM.ready ? "Searching by meaning…" : "Preparing search by meaning (first time: about 40 MB download)…"}</p>`;
@@ -1318,7 +1331,59 @@ function renderPlan(body) {
     ${start ? "" : '<button class="btn" id="plan-start" style="width:100%;justify-content:center;margin-bottom:8px">Start today</button>'}
     ${days.map((list, i) => `<div class="plan-day" ${i === today && start ? 'id="plan-today"' : ""}><input type="checkbox" data-plan-day="${i}" ${done[i] ? "checked" : ""}/>
       <div class="grow"><div style="font-size:11px;color:var(--text-3)">Day ${i + 1}${i === today && start ? " · today" : ""}</div><a data-goto="${vid(list[0][0], list[0][1], 1)}">${esc(planLabel(list))}</a></div></div>`).join("")}`;
+  body.querySelector(".progress").insertAdjacentHTML("afterend", `<details class="remind"><summary>⏰ Daily reminder</summary>
+    <div class="form-row" style="align-items:center"><label style="font-size:12.5px">Time <input type="time" id="remind-time" value="${esc(U.settings.remindTime || "07:00")}" /></label></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px"><button class="btn ghost sm" data-remind="google">Google Calendar</button><button class="btn ghost sm" data-remind="ics">Apple / Outlook (.ics)</button>${"Notification" in window && platform !== "android" ? `<button class="btn ghost sm" data-remind="app">${U.settings.remindApp ? "✓ " : ""}Notify me in this app</button>` : ""}</div>
+    <p class="muted" style="font-size:12px">The calendar reminder works on every phone, even when Rust-Sword is closed. It links back to today's reading.</p></details>`);
   renderDevotional();
+}
+
+// ---- reading reminders: a daily calendar event (works everywhere, even with the app closed)
+// plus an in-app notification while the app is open.
+function remindEvent() {
+  const [h, m] = (U.settings.remindTime || "07:00").split(":").map(Number);
+  const d = new Date(); d.setHours(h, m, 0, 0); if (d < new Date()) d.setDate(d.getDate() + 1);
+  const end = new Date(d.getTime() + 15 * 60000);
+  const plan = PLANS[U.plan.kind || "year"]?.name || "Bible reading";
+  return { d, end, title: "📖 Bible reading: Rust-Sword", text: `Time for today's reading (${plan}). Open Rust-Sword: ${WEB_APP}?today=1` };
+}
+function remind(kind) {
+  U.settings.remindTime = $("#remind-time")?.value || U.settings.remindTime || "07:00";
+  persist();
+  const e = remindEvent();
+  const utc = (x) => x.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+  const local = (x) => `${x.getFullYear()}${pad2(x.getMonth() + 1)}${pad2(x.getDate())}T${pad2(x.getHours())}${pad2(x.getMinutes())}00`;
+  if (kind === "google") {
+    const url = `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(e.title)}&details=${encodeURIComponent(e.text)}&dates=${local(e.d)}/${local(e.end)}&recur=${encodeURIComponent("RRULE:FREQ=DAILY")}`;
+    return openExternal(url);
+  }
+  if (kind === "ics") {
+    const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Rust-Sword//Reading reminder//EN", "BEGIN:VEVENT", `UID:rust-sword-reading-${Date.now()}@rust-sword`, `DTSTAMP:${utc(new Date())}`,
+      `DTSTART:${local(e.d)}`, `DTEND:${local(e.end)}`, "RRULE:FREQ=DAILY", `SUMMARY:${e.title}`, `DESCRIPTION:${e.text.replace(/[,;]/g, "\\$&")}`, `URL:${WEB_APP}?today=1`,
+      "BEGIN:VALARM", "TRIGGER:PT0M", "ACTION:DISPLAY", "DESCRIPTION:Bible reading", "END:VALARM", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+    downloadBlob(new Blob([ics], { type: "text/calendar" }), "rust-sword-reading-reminder.ics");
+    return status("Open the downloaded file to add the daily reminder to your calendar");
+  }
+  if (kind === "app") {
+    if (U.settings.remindApp) { U.settings.remindApp = false; persist(); status("In-app reminder off"); return renderPlan($("#drawer-body")); }
+    Notification.requestPermission().then((p) => {
+      U.settings.remindApp = p === "granted"; persist();
+      status(p === "granted" ? `You'll be reminded at ${U.settings.remindTime} while Rust-Sword is open` : "Notifications are blocked for this app");
+      if (S.drawer === "plan") renderPlan($("#drawer-body"));
+    });
+  }
+}
+function remindTick() {
+  if (!U.settings.remindApp || !("Notification" in window) || Notification.permission !== "granted") return;
+  const now = new Date(), key = now.toDateString();
+  const [h, m] = (U.settings.remindTime || "07:00").split(":").map(Number);
+  if (U.settings.remindLast === key || now.getHours() * 60 + now.getMinutes() < h * 60 + m) return;
+  const start = U.plan.start ? new Date(U.plan.start) : null;
+  const day = start ? Math.floor((Date.now() - start) / 864e5) : -1;
+  if (day >= 0 && U.plan.done[day]) return;
+  U.settings.remindLast = key; persist();
+  const n = new Notification("📖 Time for today's Bible reading", { body: day >= 0 && planDays()[day] ? planLabel(planDays()[day]) : "Open today's reading", tag: "rust-sword-reading" });
+  n.onclick = () => { window.focus(); openDrawerFresh("plan"); };
 }
 
 function renderSettings(body) {
@@ -1333,7 +1398,7 @@ function renderSettings(body) {
     <div class="setting"><label>Panels</label><span style="display:flex;gap:10px"><label><input type="checkbox" data-panel="showBible" ${st.showBible ? "checked" : ""}/> Bible</label><label><input type="checkbox" data-panel="showStudy" ${st.showStudy ? "checked" : ""}/> Commentary &amp; study</label></span></div>
     <div class="setting"><label>Commentary shows</label>${opt("commFilter", [["chapter", "Whole chapter"], ["verse", "Selected verse only"]])}</div>
     <div class="setting"><label>Bible font</label>${opt("font", [["serif", "Serif"], ["sans", "Sans-serif"], ["readable", "Easy to read (dyslexia-friendly)"]])}</div>
-    <div class="setting"><label>Layout<small>For a single Bible</small></label>${opt("layout", [["paragraph", "Paragraphs"], ["verse", "Verse per line"]])}</div>
+    <div class="setting"><label>Layout<small>For a single Bible</small></label>${opt("layout", [["paragraph", "Paragraphs"], ["verse", "Verse per line"], ["interlinear", "Interlinear (Hebrew / Greek)"]])}</div>
     <div class="setting"><label>Words of Christ in red</label>${opt("redLetter", [["true", "On"], ["false", "Off"]])}</div>
     <div class="setting"><label>Strong's numbers<small>KJV only</small></label>${opt("strongs", [["off", "Hidden"], ["hover", "On hover"], ["inline", "Always shown"]])}</div>
     <div class="setting" id="sync-section"></div>
@@ -1350,6 +1415,7 @@ function renderAbout(body) {
     <p><b>Keyboard</b><br>Ctrl K: go to a passage · Ctrl Shift F: search · Alt ←/→: back/forward · [ and ]: previous/next chapter · ↑/↓: previous/next verse</p>
     <p><b>Texts &amp; data</b><br>KJV (1769, with Strong's numbering), ASV (1901) and WEB from eBible.org, public domain.<br>
     Strong's Hebrew &amp; Greek dictionaries, Open Scriptures JSON, CC-BY-SA.<br>
+    Interlinear: Open Scriptures Hebrew Bible (WLC, lemmas and morphology), CC BY 4.0; Robinson-Pierpont Byzantine Textform 2018, public domain.<br>
     Matthew Henry's Concise Commentary and Easton's Bible Dictionary from CCEL, public domain.<br>
     Cross references from OpenBible.info, CC-BY.</p>
     <p><b>Version ${esc(S.info.version)}</b> · ${{ desktop: "desktop app", android: "Android app", web: "web app (WebAssembly)" }[platform]}<br>
@@ -1823,6 +1889,15 @@ function bindEvents() {
     if (nav) return nextChapter(+nav.dataset.nav);
     const vn = e.target.closest(".vn");
     if (vn) { e.stopPropagation(); return openVerseMenu(+vn.dataset.v, e.clientX, e.clientY); }
+    const ilw = e.target.closest(".il-w[data-strong]");
+    if (ilw) { // interlinear word: its verse, then the word in the Lexicon
+      e.stopPropagation();
+      const v = ilw.closest(".verse");
+      S.strongNum = ilw.dataset.strong; S.tab = "lexicon";
+      if (v && +v.dataset.v !== S.verse) selectVerse(+v.dataset.v); else renderStudy();
+      if (isPhone()) setMobileView("study");
+      return persist();
+    }
     // a single click only selects the verse; the Study tab stays as it is
     // (double-click a word to open it in the Lexicon)
     const v = e.target.closest(".verse");
@@ -1909,10 +1984,24 @@ function bindEvents() {
     if (e.target.closest("[data-present]")) return present();
     const ts = e.target.closest("[data-to-sermon]");
     if (ts) return addVerseToSermon(+ts.dataset.toSermon);
+    const rm = e.target.closest("[data-remind]");
+    if (rm) return remind(rm.dataset.remind);
+    if (e.target.closest("[data-live-start]")) { liveStart(); return renderLive($("#drawer-body")); }
+    if (e.target.closest("[data-live-stop]")) return liveStop();
+    if (e.target.closest("[data-live-leave]")) return liveLeave();
+    const lc = e.target.closest("[data-live-copy]");
+    if (lc) { navigator.clipboard?.writeText(lc.dataset.liveCopy).then(() => status("Link copied")); return; }
+    if (e.target.closest("[data-live-present]")) {
+      const svg = $("#live-qr")?.innerHTML || "";
+      document.body.insertAdjacentHTML("beforeend", `<div class="live-full" data-live-close><div>${svg}</div><p>Scan to follow along</p><b>${esc(LIVE.host.toUpperCase())}</b><small>${esc(liveLink(LIVE.host))}</small></div>`);
+      return;
+    }
+    const lfc = e.target.closest("[data-live-close]");
+    if (lfc) return lfc.remove();
     const isr = e.target.closest("[data-illus-sermon]");
     if (isr) { const x = JSON.parse(isr.dataset.illusSermon); return addToSermon({ type: "illus", text: `${x.t}: ${x.x}`, src: x.s, ref: vid(S.book, S.chapter, S.verse) }); }
     const oc = e.target.closest("[data-open-comm]");
-    if (oc) { const m = (U.modules || []).find((x) => x.abbr === oc.dataset.openComm); if (m) { S.tab = shelfOf(m); setSel(S.tab, m.abbr); U.settings.commFilter = "verse"; persist(); } }
+    if (oc) { const m = [...(U.modules || []), ...commTabs("commentary"), ...commTabs("works")].find((x) => x.abbr === oc.dataset.openComm); if (m) { S.tab = shelfOf(m); setSel(S.tab, m.abbr); U.settings.commFilter = "verse"; persist(); } }
     const ko = e.target.closest("[data-keep-offline]");
     if (ko) { ko.disabled = true; return keepOffline(ko.dataset.keepOffline, ko); }
     if (e.target.closest("[data-keep-all-offline]")) {
@@ -2097,6 +2186,7 @@ function bindEvents() {
   });
 
   document.addEventListener("submit", (e) => {
+    if (e.target.id === "live-join") { e.preventDefault(); return liveJoin($("#live-code").value); }
     if (e.target.id === "pray-form") {
       e.preventDefault();
       const txt = $("#pray-text").value.trim();
@@ -2180,6 +2270,7 @@ function bindEvents() {
       if (k === "r") return READ.on ? stopReading() : readChapter(S.verse);
       if (k === "p") return present();
       if (k === "s") return addVerseToSermon(vid(S.book, S.chapter, S.verse));
+      if (k === "i") return toggleInterlinear();
       if (e.key === "?") return showShortcuts();
     }
     if (e.key === ",") return cycleCommTab(-1);
@@ -2286,6 +2377,71 @@ function importUser() {
 }
 
 // ======================================================================== boot
+// ======================================================================== interlinear
+// interlinear/<BB>.json.gz: {"<vid>": [[word, strong, morph, gloss], ...]} (OSHB Hebrew, Byzantine Greek)
+function toggleInterlinear() {
+  const on = U.settings.layout === "interlinear";
+  if (!on) U.settings.layoutPrev = U.settings.layout;
+  U.settings.layout = on ? (U.settings.layoutPrev && U.settings.layoutPrev !== "interlinear" ? U.settings.layoutPrev : "paragraph") : "interlinear";
+  persist();
+  renderChapter().then(() => selectVerse(S.verse));
+  status(on ? "Interlinear off" : "Interlinear on: Hebrew / Greek under each verse (press I to turn off)");
+}
+async function interlinearChapter(book) {
+  const ix = await dataIndex("interlinear");
+  if (!ix) throw new Error("offline");
+  return dataFile("interlinear", `${pad2(book)}.json.gz`);
+}
+function interlinearHtml(words, book, big = false) {
+  const heb = book < 40;
+  return `<div class="il ${heb ? "il-heb" : "il-grk"}${big ? " il-big" : ""}" dir="${heb ? "rtl" : "ltr"}">${words.map(([w, n, m, g]) =>
+    `<button class="il-w" ${n ? `data-strong="${esc(n)}"` : ""} title="${esc(parseMorph(m, heb))}"><span class="il-o" dir="${heb ? "rtl" : "ltr"}">${esc(w)}</span><span class="il-g" dir="ltr">${esc(g || "·")}</span><span class="il-m" dir="ltr">${esc(n)}${m ? " · " + esc(shortMorph(m, heb)) : ""}</span></button>`).join("")}</div>`;
+}
+const shortMorph = (m, heb) => heb ? m.replace(/^H/, "").replace(/\//g, "+") : m;
+const GRK_POS = { N: "noun", V: "verb", A: "adjective", T: "article", P: "pronoun", R: "relative pronoun", C: "reciprocal pronoun", D: "demonstrative pronoun", K: "correlative pronoun", I: "interrogative pronoun", X: "indefinite pronoun", Q: "correlative", F: "reflexive pronoun", S: "possessive pronoun", ADV: "adverb", CONJ: "conjunction", PREP: "preposition", PRT: "particle", INJ: "interjection", COND: "conditional", HEB: "Hebrew word", ARAM: "Aramaic word" };
+const G_CASE = { N: "nominative", G: "genitive", D: "dative", A: "accusative", V: "vocative" }, G_NUM = { S: "singular", P: "plural" }, G_GEN = { M: "masculine", F: "feminine", N: "neuter" };
+const G_TENSE = { P: "present", I: "imperfect", F: "future", A: "aorist", R: "perfect", L: "pluperfect", "2A": "2nd aorist", "2F": "2nd future", "2R": "2nd perfect", "2L": "2nd pluperfect" };
+const G_VOICE = { A: "active", M: "middle", P: "passive", E: "middle/passive", D: "deponent", O: "passive deponent", N: "middle deponent", X: "no voice" };
+const G_MOOD = { I: "indicative", S: "subjunctive", O: "optative", M: "imperative", N: "infinitive", P: "participle", R: "imperative participle" };
+const H_POS = { A: "adjective", C: "conjunction", D: "adverb", N: "noun", P: "pronoun", R: "preposition", S: "suffix", T: "particle", V: "verb" };
+const H_STEM = { q: "qal", N: "niphal", p: "piel", P: "pual", h: "hiphil", H: "hophal", t: "hithpael", o: "polel", O: "polal", r: "hithpolel", m: "poel", M: "poal", k: "palel", K: "pulal", Q: "qal passive", l: "pilpel", L: "polpal", f: "hithpalpel", D: "nithpael", j: "pealal", i: "pilel", u: "hothpaal", c: "tiphil", v: "hishtaphel", w: "nithpalel", y: "nithpoel", z: "hithpoel" };
+const A_STEM = { q: "peal", Q: "peil", u: "hithpeel", p: "pael", P: "ithpaal", M: "hithpaal", a: "aphel", h: "haphel", s: "saphel", e: "shaphel", H: "hophal", i: "ithpeel", t: "hishtaphel", v: "ishtaphel", w: "hithaphel", o: "polel", z: "ithpoel", r: "hithpolel", f: "hithpalpel", b: "hephal", c: "tiphel", m: "poel", l: "palpel", L: "ithpalpel", O: "ithpolel", G: "ittaphal" };
+const H_TYPE = { p: "perfect", q: "sequential perfect", i: "imperfect", w: "sequential imperfect", h: "cohortative", j: "jussive", v: "imperative", r: "participle active", s: "participle passive", a: "infinitive absolute", c: "infinitive construct" };
+const H_PGN = { 1: "1st", 2: "2nd", 3: "3rd", m: "masc.", f: "fem.", b: "common", c: "common", s: "sing.", p: "plural", d: "dual", a: "absolute", ...{} };
+function parseMorph(m, heb) {
+  if (!m) return "";
+  if (!heb) {
+    const [pos, ...rest] = m.split("-");
+    const out = [GRK_POS[pos] || pos];
+    if (pos === "V" && rest[0]) {
+      const t = /^(2?[A-Z])([A-Z])([A-Z])$/.exec(rest[0]);
+      if (t) out.push(G_TENSE[t[1]] || t[1], G_VOICE[t[2]] || t[2], G_MOOD[t[3]] || t[3]);
+      const pn = rest[1] || "";
+      if (/^[123][SP]$/.test(pn)) out.push(`${pn[0]}${["", "st", "nd", "rd"][pn[0]]} person ${G_NUM[pn[1]]}`);
+      else if (/^[NGDAV][SP][MFN]$/.test(pn)) out.push(G_CASE[pn[0]], G_NUM[pn[1]], G_GEN[pn[2]]);
+    } else if (rest[0]) {
+      const c = rest.join("-").replace(/^[123]/, (d) => `${d} person `);
+      const k = /([NGDAV])([SP])([MFN])?$/.exec(c);
+      if (k) out.push(G_CASE[k[1]], G_NUM[k[2]], G_GEN[k[3]] || ""); else if (rest[0] === "N") out.push("negative");
+    }
+    return out.filter(Boolean).join(" · ");
+  }
+  const aram = m[0] === "A";
+  return m.slice(1).split("/").map((p) => {
+    const pos = p[0], out = [H_POS[pos] || pos];
+    if (pos === "V") {
+      out.push((aram ? A_STEM : H_STEM)[p[1]] || p[1], H_TYPE[p[2]] || p[2]);
+      const pgn = p.slice(3).split("").map((c) => H_PGN[c]).filter(Boolean).join(" ");
+      if (pgn) out.push(pgn);
+    } else if (pos === "N") {
+      out.push({ c: "common", g: "gentilic", p: "proper name", x: "" }[p[1]] ?? "");
+      out.push(p.slice(2).split("").map((c) => ({ m: "masc.", f: "fem.", b: "both", c: "common", s: "sing.", p: "plural", d: "dual", a: "absolute", c2: "", d2: "" }[c] || (c === "c" ? "construct" : c === "d" ? "determined" : ""))).filter(Boolean).join(" "));
+    } else if (pos === "T") out.push({ a: "affirmation", d: "definite article", e: "exhortation", i: "interrogative", j: "interjection", m: "demonstrative", n: "negative", o: "direct object marker", r: "relative" }[p[1]] || "");
+    else if (pos === "S") out.push(p.slice(2).split("").map((c) => H_PGN[c]).filter(Boolean).join(" "));
+    return out.filter(Boolean).join(" ");
+  }).join(" + ") + (aram ? " (Aramaic)" : "");
+}
+
 // ======================================================================== shared data (modules repo)
 // illus/ (Spurgeon illustrations by verse), topics/ (Nave + Torrey), semantic/ (verse vectors)
 const DATA_IDX = {};
@@ -2591,12 +2747,14 @@ const COMMANDS = () => [
   ["Topics", () => setStudyTab("topics")], ["Illustrations", () => setStudyTab("illus")],
   ["Cross references", () => setStudyTab("xrefs")], ["Hymns", () => setStudyTab("hymns")], ["Lexicon", () => setStudyTab("lexicon")],
   ["Compare translations", () => setStudyTab("compare")], ["Note on this verse", () => setStudyTab("notes")],
+  ["Interlinear: Hebrew / Greek under each verse (on / off)", () => toggleInterlinear()],
   ["Read this chapter aloud", () => readChapter(1)], ["Stop reading", stopReading],
   ["Present this verse full screen", () => present()], ["Share this verse as an image", () => verseCard()],
   ["Add this verse to my sermon", () => addVerseToSermon(vid(S.book, S.chapter, S.verse))],
-  ["Open sermon builder", () => openDrawerFresh("sermon")], ["Prayer list", () => openDrawerFresh("prayer")],
+  ["Open sermon builder", () => openDrawerFresh("sermon")], ["Live: share the verse with the congregation", () => openDrawerFresh("live")], ["Prayer list", () => openDrawerFresh("prayer")],
   ["Search", () => openDrawerFresh("search")], ["Search by meaning", () => { S.search.mode = "meaning"; openDrawerFresh("search"); }],
   ["Search commentaries & works", () => { S.search.mode = "works"; openDrawerFresh("search"); }],
+  ["Ask the library a question", () => { S.search.mode = "ask"; openDrawerFresh("search"); }],
   ["Library", () => openDrawerFresh("library")], ["Notes & highlights", () => openDrawerFresh("notes")], ["Today & reading plans", () => openDrawerFresh("plan")],
   ["Settings", () => openDrawerFresh("settings")],
   ["Theme: light", () => setSetting("theme", "light")], ["Theme: sepia", () => setSetting("theme", "sepia")], ["Theme: dark", () => setSetting("theme", "dark")], ["Theme: high contrast", () => setSetting("theme", "contrast")],
@@ -2645,7 +2803,7 @@ function drawPalette() { $("#pal-list").innerHTML = PAL.items.map(([l], i) => `<
 function runPalette(i) { const it = PAL.items[i]; closePalette(); it?.[1](); }
 function showShortcuts() {
   const rows = [["Ctrl+K", "Command palette: go to a passage, open anything"], ["Ctrl+Shift+F", "Search"], ["← →", "Previous / next chapter"], ["↑ ↓", "Previous / next verse"],
-    ["V", "This verse"], ["C", "Commentary"], ["T", "Topics"], ["R", "Read aloud / stop"], ["P", "Present the verse"], ["S", "Add the verse to your sermon"], ["?", "This list"]];
+    ["V", "This verse"], ["C", "Commentary"], ["T", "Topics"], ["R", "Read aloud / stop"], ["P", "Present the verse"], ["S", "Add the verse to your sermon"], ["I", "Interlinear on / off"], ["?", "This list"]];
   toast(rows.map(([k, v]) => `${k} — ${v}`).join(" · "));
 }
 
@@ -2912,6 +3070,152 @@ async function searchMeaning(query, scope) {
   return [...fused.keys()].filter((i) => inScope(s.ids[i])).sort((a, b) => fused.get(b) - fused.get(a)).slice(0, 60).map((i) => s.ids[i]);
 }
 
+// ---- ask the library: the verses closest in meaning to the question, then the passages of the
+// installed commentaries on those verses, ranked by meaning against the question. Nothing is
+// generated: every line shown is quoted from a book, with its source.
+async function askLibrary(question, out, scope = "all") {
+  const token = (askLibrary.token = (askLibrary.token || 0) + 1);
+  const live = () => token === askLibrary.token;
+  out.innerHTML = `<p class="muted">${SEM.ready ? "Finding the passages on your question…" : "Preparing search by meaning (first time: about 40 MB download)…"}</p>`;
+  try {
+    const s = await semanticReady();
+    const ids = (await searchMeaning(question, scope)).slice(0, 8);
+    if (!live()) return;
+    const tabs = commTabs("commentary").concat(commTabs("works"));
+    const pieces = [];
+    for (const id of ids.slice(0, 6)) {
+      const [b, c, v] = [bookOf(id), Math.floor(id / 1000) % 1000, id % 1000];
+      out.innerHTML = `<p class="muted">Reading the commentaries on ${esc(refLabel(id))}…</p>`;
+      await Promise.all(tabs.slice(0, 14).map(async (t) => {
+        try {
+          const d = await rpc("commentary", { abbr: t.abbr, book: b, chapter: c, verse: v, filter: "verse" });
+          for (const x of (d.items || []).slice(0, 2)) {
+            const txt = String(x.html || "").replace(/<\/p>\s*<p[^>]*>/g, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+            for (const para of txt.split(/\n+/)) for (const chunk of chunkText(para.replace(/\s+/g, " ").trim(), 420)) if (chunk.length > 80) pieces.push({ id, t, text: chunk });
+          }
+        } catch {}
+      }));
+      if (!live()) return;
+    }
+    if (!pieces.length) {
+      out.innerHTML = `<p class="muted">None of your installed commentaries speaks to the verses on this question. <a href="#" data-open-modules="commentary">Add commentaries</a>.</p>`;
+      return;
+    }
+    const uniq = [...new Map(pieces.map((p) => [p.text, p])).values()].slice(0, 160);
+    out.innerHTML = `<p class="muted">Weighing ${uniq.length} passages from your library…</p>`;
+    const q = (await s.pipe(s.prefix + question, { pooling: "mean", normalize: true })).data;
+    const words = new Set(bmTokens(question));
+    for (let i = 0; i < uniq.length; i += 16) {
+      const batch = uniq.slice(i, i + 16);
+      const emb = await s.pipe(batch.map((p) => "passage: " + p.text), { pooling: "mean", normalize: true });
+      const D = s.dims;
+      batch.forEach((p, k) => {
+        let acc = 0; for (let d = 0; d < D; d++) acc += q[d] * emb.data[k * D + d];
+        const hit = bmTokens(p.text).filter((w) => words.has(w)).length;
+        p.score = acc + Math.min(hit, 4) * 0.01;
+      });
+      if (!live()) return;
+    }
+    uniq.sort((a, b) => b.score - a.score);
+    const top = [], perBook = {};
+    for (const p of uniq) { if ((perBook[p.t.abbr] = (perBook[p.t.abbr] || 0) + 1) > 2) continue; top.push(p); if (top.length >= 8) break; }
+    const vs = await rpc("verses", { bible: S.bibles[0], refs: ids });
+    if (!live()) return;
+    const mark = (t) => { let h = esc(t); for (const w of words) h = h.replace(new RegExp(`\b(${w})`, "gi"), '<mark class="match">$1</mark>'); return h; };
+    out.innerHTML = `<div class="ask-head"><b>“${esc(question)}”</b><small>What your library says: passages quoted from your commentaries on the verses closest to your question. Nothing here is made up; tap a source to read it in full.</small></div>
+      ${top.map((p) => `<article class="ask-card"><p>${mark(p.text)}</p><footer><button class="link-btn" data-goto="${p.id}" data-open-comm="${esc(p.t.abbr)}">${esc(shortComm(p.t))}${p.t.year ? " (" + p.t.year + ")" : ""} on ${esc(refLabel(p.id))} →</button></footer></article>`).join("")}
+      <div class="res-type">Key verses</div>
+      ${ids.map((id, i) => `<button class="xref" data-goto="${id}"><b>${esc(refLabel(id))}</b><span>${esc(vs[i]?.text || "")}</span></button>`).join("")}`;
+  } catch (e) { if (live()) out.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
+}
+function chunkText(text, limit) {
+  if (text.length <= limit) return [text];
+  const out = []; let cur = "";
+  for (const sent of text.split(/(?<=[.;:!?])\s+/)) {
+    if (cur && cur.length + sent.length > limit) { out.push(cur); cur = sent; } else cur = cur ? cur + " " + sent : sent;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+
+// ---- live church sharing: the preacher's verse appears on every phone that joined.
+// Messages go through ntfy.sh (a free, open-source relay) on a random room name; only the
+// verse reference and Bible abbreviation are sent, never notes or personal data.
+const LIVE = { host: null, join: null, es: null, timer: 0, last: "" };
+const LIVE_RELAY = "https://ntfy.sh";
+const WEB_APP = "https://garridolecca.github.io/rust-sword/";
+const liveTopic = (code) => `rust-sword-live-${code.toLowerCase()}`;
+const liveLink = (code) => `${WEB_APP}?live=${code}`;
+function liveCode() {
+  const a = "abcdefghjkmnpqrstuvwxyz23456789", r = crypto.getRandomValues(new Uint8Array(8));
+  return [...r].map((x) => a[x % a.length]).join("");
+}
+function liveStart() {
+  LIVE.host = U.settings.liveCode ||= liveCode();
+  persist();
+  liveSend(true);
+}
+function liveSend(now = false) {
+  clearTimeout(LIVE.timer);
+  LIVE.timer = setTimeout(() => {
+    const msg = JSON.stringify({ id: vid(S.book, S.chapter, S.verse || 1), bible: S.bibles[0] });
+    if (msg === LIVE.last) return;
+    LIVE.last = msg;
+    fetch(`${LIVE_RELAY}/${liveTopic(LIVE.host)}`, { method: "POST", body: msg }).catch(() => status("Live: could not reach the relay (offline?)"));
+  }, now ? 0 : 1200);
+}
+function liveStop() { LIVE.host = null; LIVE.last = ""; if (S.drawer === "live") renderLive($("#drawer-body")); }
+async function liveJoin(code) {
+  code = String(code).trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!code) return;
+  liveLeave(true);
+  LIVE.join = code;
+  const follow = (raw) => {
+    try {
+      const m = JSON.parse(raw);
+      if (m.bible && S.info.bibles.some((b) => b.abbr === m.bible) && S.bibles[0] !== m.bible && !S.bibles.includes(m.bible)) S.bibles = [m.bible];
+      const id = +m.id;
+      go(bookOf(id), Math.floor(id / 1000) % 1000, id % 1000);
+    } catch {}
+  };
+  try { // where the preacher is now (last message in the past 2 hours)
+    const t = await (await fetch(`${LIVE_RELAY}/${liveTopic(code)}/json?poll=1&since=2h`)).text();
+    const last = t.trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)).filter((e) => e.event === "message").pop();
+    if (last) follow(last.message);
+  } catch {}
+  LIVE.es = new EventSource(`${LIVE_RELAY}/${liveTopic(code)}/sse`);
+  LIVE.es.onmessage = (e) => { try { const d = JSON.parse(e.data); if (d.event === "message") follow(d.message); } catch {} };
+  showLiveBar();
+  if (S.drawer === "live") renderLive($("#drawer-body"));
+}
+function liveLeave(quiet) {
+  LIVE.es?.close(); LIVE.es = null; LIVE.join = null;
+  $("#live-bar")?.remove();
+  if (!quiet && S.drawer === "live") renderLive($("#drawer-body"));
+}
+function showLiveBar() {
+  $("#live-bar")?.remove();
+  document.body.insertAdjacentHTML("beforeend", `<div id="live-bar" class="live-bar"><span class="live-dot"></span>Following the preacher live <small>(${esc(LIVE.join)})</small><button class="btn ghost sm" data-live-leave>Stop</button></div>`);
+}
+let qrLib = null;
+const loadQr = () => (qrLib ||= new Promise((res, rej) => { if (window.qrcode) return res(window.qrcode); const sc = document.createElement("script"); sc.src = "https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"; sc.onload = () => res(window.qrcode); sc.onerror = () => { qrLib = null; rej(new Error("offline")); }; document.head.appendChild(sc); }));
+async function renderLive(body) {
+  if (LIVE.host) {
+    const link = liveLink(LIVE.host);
+    body.innerHTML = `<div class="live-host"><p><span class="live-dot"></span><b>You are sharing live.</b> Every verse you select now appears on the phones of those who joined.</p>
+      <div id="live-qr" class="live-qr"></div>
+      <p class="live-code">Room code <b>${esc(LIVE.host.toUpperCase())}</b></p>
+      <p class="muted" style="font-size:12px;word-break:break-all">${esc(link)}</p>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-live-copy="${esc(link)}">Copy link</button><button class="btn ghost" data-live-present>Show the code full screen</button><button class="btn ghost" data-live-stop>Stop sharing</button></div>
+      <p class="muted" style="font-size:12px">Only the verse reference is sent, through the free ntfy.sh relay. Anyone with the code can follow; nobody can control your screen.</p></div>`;
+    loadQr().then((qrcode) => { const q = qrcode(0, "M"); q.addData(link); q.make(); $("#live-qr").innerHTML = q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); }).catch(() => {});
+    return;
+  }
+  body.innerHTML = `<section class="live-sec"><h4>Preaching or teaching?</h4><p class="muted">Share your place in the Bible: the congregation scans a code and their phones follow every verse you open.</p><button class="btn" data-live-start>Start sharing live</button></section>
+    <section class="live-sec"><h4>Follow a preacher</h4>${LIVE.join ? `<p><span class="live-dot"></span>Following <b>${esc(LIVE.join.toUpperCase())}</b></p><button class="btn ghost" data-live-leave>Stop following</button>` :
+    `<form id="live-join" class="form-row"><input class="field" id="live-code" placeholder="Room code" autocomplete="off" style="text-transform:uppercase" /><button class="btn">Join</button></form><p class="muted" style="font-size:12px">Or scan the preacher's QR code with your camera.</p>`}</section>`;
+}
+
 async function boot() {
   $("#status-platform").textContent = { desktop: "Desktop", android: "Android", web: "Web · WebAssembly" }[platform];
   if (platform !== "web") $("#get-app")?.remove();
@@ -2940,6 +3244,10 @@ async function boot() {
     $(".brand").insertAdjacentHTML("beforeend", `<small class="brand-ver">${ver}</small>`);
     setTimeout(checkForUpdate, 4000);
     initSync();
+    setInterval(remindTick, 60000); setTimeout(remindTick, 5000);
+    if (new URLSearchParams(location.search).has("today")) setTimeout(() => openDrawerFresh("plan"), 600);
+    const liveParam = new URLSearchParams(location.search).get("live");
+    if (liveParam) liveJoin(liveParam);
   } catch (e) {
     $("#bible-text").innerHTML = `<p class="muted">Could not start the Bible engine: ${esc(e.message)}</p>`;
     return;
