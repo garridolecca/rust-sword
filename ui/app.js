@@ -500,6 +500,7 @@ async function renderStudy() {
   try {
     switch (S.tab) {
       case "verse": await renderVerseStudy(stale); break;
+      case "guide": await renderGuide(stale); break;
       case "commentary": case "works": await renderCommentary(stale); break;
       case "hymns": await renderHymns(stale); break;
       case "topics": await renderTopics(stale); break;
@@ -542,7 +543,7 @@ async function renderVerseStudy(stale) {
   const head = $("#study-head"), body = $("#study-body");
   const id = vid(S.book, S.chapter, S.verse);
   head.innerHTML = `<div class="comm-row"><h3 class="grow">Study · ${esc(refLabel(id))}</h3>
-    <span class="vs-actions"><button class="btn ghost sm" data-speak-verse title="Read aloud">🔊</button><button class="btn ghost sm" data-verse-card title="Share as an image">🖼</button><button class="btn ghost sm" data-present title="Present full screen">⛶</button><button class="btn ghost sm" data-to-sermon="${id}" title="Add to sermon / lesson">＋ Sermon</button></span></div>`;
+    <span class="vs-actions"><button class="btn ghost sm" data-speak-verse title="Read aloud">🔊</button><button class="btn ghost sm" data-listen title="Listen to the chapter (narrated audio Bible)">🎧</button><button class="btn ghost sm" data-verse-card title="Share as an image">🖼</button><button class="btn ghost sm" data-present title="Present full screen">⛶</button><button class="btn ghost sm" data-to-sermon="${id}" title="Add to sermon / lesson">＋ Sermon</button></span></div>`;
   body.innerHTML = '<p class="muted">Gathering everything on this verse…</p>';
   const [cmp, xr, hy] = await Promise.all([
     rpc("compare", { id }), rpc("xrefs", { id, bible: S.bibles[0] }).catch(() => ({ items: [] })),
@@ -589,6 +590,10 @@ async function renderVerseStudy(stale) {
   if (ill.length) html += `<section class="vs-sec"><h4>Illustrations <small>Spurgeon</small></h4>${ill.slice(0, 4).map((x) => `<article class="vs-comm"><header><b>${esc(x.title)}</b><small>${esc(x.source || "")}</small></header><p>${esc(x.text.length > 360 ? x.text.slice(0, x.text.lastIndexOf(" ", 360)) + "…" : x.text)}</p></article>`).join("")}</section>`;
   const topics = await topicsFor(id).catch(() => []);
   if (stale()) return;
+  const conf = await confessionsFor(id).catch(() => []);
+  if (stale()) return;
+  if (conf.length) html += `<section class="vs-sec"><h4>In the creeds &amp; confessions <small>${conf.length}</small></h4>${conf.slice(0, 6).map((c) =>
+    `<button class="xref" data-conf-open="${esc(c.doc)}" data-conf-unit="${c.i}"><b>${esc(c.title)} ${esc(c.label)}</b><span>${esc(c.snip)}</span></button>`).join("")}${conf.length > 6 ? `<button class="link-btn" data-conf-verse="${id}">All ${conf.length} →</button>` : ""}</section>`;
   if (topics.length) html += `<section class="vs-sec"><h4>Topics</h4><div class="term-chips">${topics.map((t) => `<button data-topic="${esc(t)}">${esc(t)}</button>`).join("")}</div></section>`;
   html += `<section class="vs-sec"><h4>Your study</h4>
     <div class="hl-row">${HL_COLORS.map((c) => `<button class="hl-${c}${hl === c ? " on" : ""}" data-hl="${c}" title="Highlight ${c}"></button>`).join("")}<button class="clear" data-hl="" title="Remove highlight"><svg><use href="#i-x"/></svg></button></div>
@@ -890,7 +895,153 @@ async function renderLexicon(stale) {
     <div class="lex-row"><label>Translated in the KJV as</label>
       <div class="bars">${d.renderings.map(([w, n]) => `<div class="bar-row"><span>${esc(w)}</span><span class="b" style="width:${(n / max) * 100}%"></span><span class="n">${n}</span></div>`).join("")}</div></div>
     <div class="lex-row" style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-find-strong="${esc(d.num)}"><svg><use href="#i-search"/></svg>Find all ${d.verses} verses</button>${e.xlit ? `<button class="btn ghost" data-word-works="${esc(e.xlit)}">What the commentators say about “${esc(e.xlit)}”</button>` : ""}</div>
+    <div id="word-study"></div>
     <p class="muted" style="font-size:12px">Strong's Exhaustive Concordance (1890/1894) · JSON by Open Scriptures, CC-BY-SA.</p>`;
+  wordStudy(d.num, stale).catch(() => {});
+}
+
+// ---- word study: forms, renderings (KJV + RV1909), where the word is used, key verses
+async function wordStudyEntry(num) {
+  const ix = await dataIndex("interlinear");
+  if (!ix?.ws) return null;
+  const m = await dataFile("interlinear", `ws-${num[0]}${Math.floor(+num.slice(1) / 100)}.json.gz`);
+  return m[num] || null;
+}
+async function wordStudy(num, stale) {
+  const w = await wordStudyEntry(num);
+  const el = $("#word-study");
+  if (!w || !el || stale()) return;
+  const bars = (list) => { const mx = list[0]?.[1] || 1; return `<div class="bars">${list.map(([t, n]) => `<div class="bar-row"><span>${esc(t)}</span><span class="b" style="width:${(n / mx) * 100}%"></span><span class="n">${n}</span></div>`).join("")}</div>`; };
+  const heb = num[0] === "H";
+  const byBook = Object.fromEntries(w.books);
+  const range = heb ? [1, 39] : [40, 66];
+  const mx = Math.max(...w.books.map(([, n]) => n));
+  const chart = `<div class="ws-chart" title="Occurrences by book">${Array.from({ length: range[1] - range[0] + 1 }, (_, i) => range[0] + i).map((b) =>
+    `<button class="ws-col" data-ws-book="${b}" title="${esc(bookName(b))}: ${byBook[b] || 0}"><span style="height:${byBook[b] ? Math.max(4, (byBook[b] / mx) * 100) : 0}%"></span><small>${esc(shortName(S.info.books[b - 1]))}</small></button>`).join("")}</div>`;
+  const key = w.refs.slice(0, 12);
+  const vs = await rpc("verses", { bible: S.bibles[0], refs: key }).catch(() => []);
+  if (stale() || !$("#word-study")) return;
+  el.innerHTML = `<div class="ws">
+    <h4 class="ws-h">Word study <small>${w.n} occurrences in ${w.refs.length} verses</small></h4>
+    <div class="lex-row"><label>Where it is used</label><div>${chart}</div></div>
+    <div class="lex-row"><label>Forms in the ${heb ? "Hebrew" : "Greek"} text</label><div class="ws-forms" dir="${heb ? "rtl" : "ltr"}">${w.forms.map(([f, n]) => `<span>${esc(f)} <small>${n}</small></span>`).join("")}</div></div>
+    <div class="lex-row"><label>English (KJV)</label>${bars(w.en.slice(0, 8))}</div>
+    ${w.es.length ? `<div class="lex-row"><label>Español (RV1909)</label>${bars(w.es.slice(0, 8))}</div>` : ""}
+    <div class="lex-row"><label>Verses <small>first ${key.length} of ${w.refs.length}</small></label><div>${key.map((id, i) => `<button class="xref" data-goto="${id}"><b>${esc(refLabel(id))}</b><span>${esc((vs[i]?.text || "").replace(/¶\s?/g, ""))}</span></button>`).join("")}</div></div>
+  </div>`;
+}
+
+// ---- grammar search over the interlinear: Robinson (Greek) and OSHB (Hebrew) parsing codes
+const GRAMMAR_PRESETS = [["V-AAM-*", "Greek aorist imperatives"], ["V-PAP-*", "Greek present participles"], ["V-?P?-*", "Greek passive verbs"], ["V-RAI-*", "Greek perfect indicatives"],
+  ["HVp*", "Hebrew Piel verbs"], ["HVh*", "Hebrew Hiphil verbs"], ["HVqv*", "Hebrew Qal imperatives"], ["HVNp*", "Hebrew Niphal perfects"]];
+function grammarHelp() {
+  return `<div class="gram-help"><p class="muted" style="font-size:12.5px">Type a parsing code, optionally with a Strong's number: <code>V-AAM-2S</code>, <code>V-AAM-* G4100</code>, <code>HVh* H3467</code>. <code>*</code> matches anything, <code>?</code> one letter.</p>
+    <div class="term-chips">${GRAMMAR_PRESETS.map(([c, l]) => `<button data-gram="${esc(c)}">${esc(l)}</button>`).join("")}</div></div>`;
+}
+async function searchGrammar(query, out, scope = "all") {
+  const toks = query.trim().split(/\s+/).filter(Boolean);
+  const strong = toks.find((t) => /^[HG]\d+$/i.test(t))?.toUpperCase();
+  const pats = toks.filter((t) => !/^[HG]\d+$/i.test(t));
+  if (!pats.length && !strong) { out.innerHTML = grammarHelp(); return; }
+  const rx = pats.map((p) => new RegExp("^" + p.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".") + "$", "i"));
+  const isHeb = pats.some((p) => /^[HA]/.test(p) && !p.includes("-"));
+  const inScope = (b) => scope === "ot" ? b < 40 : scope === "nt" ? b >= 40 : scope?.startsWith("book:") ? b === +scope.slice(5) : true;
+  let books = Array.from({ length: 66 }, (_, i) => i + 1).filter(inScope);
+  if (pats.length) books = books.filter((b) => isHeb ? b < 40 : pats.some((p) => p.includes("-")) ? b >= 40 : true);
+  if (strong) books = books.filter((b) => (strong[0] === "H") === (b < 40));
+  const token = (searchGrammar.token = (searchGrammar.token || 0) + 1);
+  const hits = [];
+  const match = (m) => !rx.length || rx.some((r) => r.test(m) || (/^[HA]/.test(m) && m.slice(1).split("/").some((part) => r.test(m[0] + part))));
+  for (const b of books) {
+    if (token !== searchGrammar.token) return;
+    out.innerHTML = `<p class="muted">Searching ${esc(bookName(b))}… ${hits.length} found</p>`;
+    const il = await interlinearChapter(b).catch(() => null);
+    if (!il) continue;
+    for (const [id, words] of Object.entries(il)) {
+      const ws = words.filter((w) => (!strong || w[1] === strong) && match(w[2]));
+      if (ws.length) hits.push([+id, ws]);
+      if (hits.length >= 2000) break;
+    }
+    if (hits.length >= 2000) break;
+  }
+  hits.sort((a, b) => a[0] - b[0]);
+  const shown = hits.slice(0, 300);
+  const vs = await rpc("verses", { bible: S.bibles[0], refs: shown.map(([id]) => id) }).catch(() => []);
+  if (token !== searchGrammar.token) return;
+  out.innerHTML = `<div class="res-type">${hits.length}${hits.length >= 2000 ? "+" : ""} verses · ${esc(query)}</div>${hits.length > 300 ? `<p class="muted" style="font-size:12px">Showing the first 300.</p>` : ""}` +
+    shown.map(([id, ws], i) => `<button class="xref" data-goto="${id}"><b>${esc(refLabel(id))} · <span class="gram-w">${ws.map((w) => esc(w[0])).join(", ")}</span></b><span>${esc(ws.map((w) => `${w[3] || w[1]} (${parseMorph(w[2], bookOf(id) < 40)})`).join("; "))}</span><span class="muted">${esc((vs[i]?.text || "").replace(/¶\s?/g, "").slice(0, 160))}</span></button>`).join("") +
+    (hits.length ? "" : grammarHelp());
+}
+
+// ---- passage guide: one page per chapter
+async function renderGuide(stale) {
+  const head = $("#study-head"), body = $("#study-body");
+  const title = `${bookName(S.book)} ${S.chapter}`;
+  head.innerHTML = `<h3>Passage guide · ${esc(title)}</h3>`;
+  body.innerHTML = '<p class="muted">Gathering the guide to this chapter…</p>';
+  const rows = S.chapterData?.rows || [];
+  const ids = rows.map((r) => r.id);
+  let html = "";
+  // key words: original words frequent here and rare elsewhere
+  const il = await interlinearChapter(S.book).catch(() => null);
+  if (stale()) return;
+  if (il) {
+    const tf = {};
+    // content words only: nouns, verbs, adjectives (not articles, particles, conjunctions, prepositions, pronouns)
+    const content = (m) => (/^[HA]/.test(m) ? m.slice(1).split("/").some((seg) => /^[NVA]/.test(seg) && !/^Np/.test(seg)) : /^[NVA](-|$)/.test(m));
+    for (const id of ids) for (const w of il[id] || []) if (w[1] && content(w[2])) tf[w[1]] = (tf[w[1]] || 0) + 1;
+    const cand = Object.entries(tf).filter(([, n]) => n >= 2);
+    const scored = [];
+    for (const [num, n] of cand) { const e = await wordStudyEntry(num).catch(() => null); if (e && e.n < 3000) scored.push([num, n, n * Math.log(445000 / e.n)]); }
+    scored.sort((a, b) => b[2] - a[2]);
+    const top = scored.slice(0, 10);
+    const lex = await Promise.all(top.map(([num]) => rpc("strongs", { num }).then((d) => d.entry).catch(() => null)));
+    if (stale()) return;
+    if (top.length) html += `<section class="vs-sec"><h4>Key words <small>frequent here, rare elsewhere</small></h4><div class="vs-words">${top.map(([num, n], i) =>
+      `<button class="vs-word" data-strong="${num}"><span class="lemma">${esc(lex[i]?.lemma || num)}</span><small>${esc(lex[i]?.xlit || "")} · ${num} · ${n}× here</small><span class="def">${esc((lex[i]?.def || lex[i]?.kjv || "").slice(0, 80))}</span></button>`).join("")}</div></section>`;
+  }
+  // outline from the section headings of the commentaries on this chapter
+  const tabs = [...commTabs("commentary")];
+  const lens = [];
+  for (const c of tabs.slice(0, 20)) {
+    try {
+      const d = await rpc("commentary", { abbr: c.abbr, book: S.book, chapter: S.chapter, verse: 1, filter: "chapter" });
+      const len = (d.items || []).reduce((a, x) => a + String(x.html || "").length, 0);
+      if (len) lens.push({ c, len, items: d.items });
+    } catch {}
+    if (stale()) return;
+  }
+  lens.sort((a, b) => b.len - a.len);
+  const outlineSrc = lens.find((x) => x.items.length >= 3 && x.items.length <= 30 && x.items.some((it) => it.start % 1000 !== it.end % 1000));
+  if (outlineSrc) {
+    const plain = (h) => String(h).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    html += `<section class="vs-sec"><h4>Outline <small>sections of ${esc(shortComm(outlineSrc.c))}</small></h4><ol class="guide-outline">${outlineSrc.items.filter((it) => it.start % 1000 && it.start % 1000 < 999).map((it) => {
+      const t = plain(it.html); const first = t.split(/(?<=[.;:!?])\s/)[0].slice(0, 140);
+      return `<li><a data-goto="${it.start}">${it.start % 1000}${it.end !== it.start && it.end % 1000 < 999 ? "–" + (it.end % 1000) : ""}</a> ${esc(first)}</li>`;
+    }).join("")}</ol></section>`;
+  }
+  if (lens.length) html += `<section class="vs-sec"><h4>Who treats it at length</h4>${(() => { const mx = lens[0].len; return `<div class="bars">${lens.slice(0, 10).map((x) => `<div class="bar-row"><span><a href="#" data-comm-open="${esc(x.c.abbr)}" data-shelf="commentary">${esc(shortComm(x.c))}</a></span><span class="b" style="width:${(x.len / mx) * 100}%"></span><span class="n">${Math.round(x.len / 1000)}k</span></div>`).join("")}</div>`; })()}</section>`;
+  // parallel passages: the cross references most often shared by the chapter's verses
+  const xs = {};
+  await Promise.all(ids.slice(0, 40).map(async (id) => { const d = await rpc("xrefs", { id, bible: S.bibles[0] }).catch(() => ({ items: [] })); for (const x of d.items.slice(0, 6)) { if (Math.floor(x.start / 1000) === Math.floor(id / 1000)) continue; const k = Math.floor(x.start / 1000); (xs[k] ||= { n: 0, start: x.start, label: x.label, text: x.text }).n++; } }));
+  if (stale()) return;
+  const par = Object.values(xs).sort((a, b) => b.n - a.n).slice(0, 8);
+  if (par.length) html += `<section class="vs-sec"><h4>Parallel passages <small>chapters its cross references point to most</small></h4>${par.map((x) => `<button class="xref" data-goto="${x.start}"><b>${esc(bookName(bookOf(x.start)))} ${Math.floor(x.start / 1000) % 1000} <small>${x.n} links</small></b><span>${esc(x.label)}: ${esc(x.text)}</span></button>`).join("")}</section>`;
+  // confessions citing this chapter
+  const ix = await dataIndex("confessions");
+  if (ix?.books?.includes(S.book)) {
+    const v = await dataFile("confessions", `v-${pad2(S.book)}.json.gz`).catch(() => ({}));
+    const cites = ids.flatMap((id) => (v[id] || []).map((x) => [id, ...x]));
+    if (cites.length) {
+      const docs = {}; for (const [id, doc] of cites) (docs[doc] ||= new Set()).add(id);
+      const meta = Object.fromEntries(ix.docs.map((d) => [d.id, d.title]));
+      html += `<section class="vs-sec"><h4>In the creeds &amp; confessions <small>${cites.length} citations</small></h4>${Object.entries(docs).sort((a, b) => b[1].size - a[1].size).slice(0, 8).map(([doc, set]) =>
+        `<div class="guide-conf"><b>${esc(meta[doc] || doc)}</b> <span class="muted">cites</span> ${[...set].sort((a, b) => a - b).map((id) => `<a href="#" data-conf-verse="${id}">v.${id % 1000}</a>`).join(", ")}</div>`).join("")}</section>`;
+    }
+  }
+  if (stale()) return;
+  body.innerHTML = html || '<p class="muted">Nothing to show for this chapter yet.</p>';
+  body.scrollTop = 0;
 }
 
 const linkStrongs = (html) => html.replace(/\b([HG])(\d{1,4})\b/g, '<a href="#" data-strong="$1$2">$1$2</a>');
@@ -907,18 +1058,23 @@ async function lexiconSearch(q) {
 
 async function renderDictionary(stale) {
   const head = $("#study-head"), body = $("#study-body");
-  head.innerHTML = `<input class="field" id="dict-q" placeholder="Look up a topic, person or place…" />`;
+  const dicts = S.info.dictionaries || [];
+  if (!dicts.some((d) => d.abbr === S.dict)) S.dict = dicts[0]?.abbr || "EBD";
+  head.innerHTML = `<div class="dict-head"><input class="field" id="dict-q" placeholder="Look up a topic, person or place…" />${dicts.length > 1 ? `<select id="dict-pick" title="Dictionary">${dicts.map((d) => `<option value="${esc(d.abbr)}" ${d.abbr === S.dict ? "selected" : ""}>${esc(d.name.replace(/ \(\d+\)$/, ""))}</option>`).join("")}</select>` : ""}</div>`;
+  $("#dict-pick")?.addEventListener("change", (e) => { S.dict = e.target.value; persist(); renderStudy(); });
+  body.innerHTML = '<p class="muted">Opening the dictionary…</p>';
   const terms = await rpc("dictionary_for_chapter", { abbr: S.dict, book: S.book, chapter: S.chapter });
   if (stale()) return;
   if (!S.dictTerm || !terms.includes(S.dictTerm)) S.dictTerm = S.dictTerm || terms[0] || null;
   let entry = null;
-  if (S.dictTerm) entry = await rpc("dictionary", { abbr: S.dict, term: S.dictTerm });
+  if (S.dictTerm) entry = await rpc("dictionary", { abbr: S.dict, term: S.dictTerm }).catch(() => null);
+  if (!entry && terms[0] && S.dictTerm !== terms[0]) { S.dictTerm = terms[0]; entry = await rpc("dictionary", { abbr: S.dict, term: S.dictTerm }).catch(() => null); }
   if (stale()) return;
   body.innerHTML = `
     ${terms.length ? `<div class="muted" style="font-size:12px">Topics in ${esc(S.chapterData?.title ?? "")}</div>
     <div class="term-chips">${terms.map((t) => `<button data-term="${esc(t)}" class="${t === S.dictTerm ? "on" : ""}">${esc(t)}</button>`).join("")}</div>` : ""}
     <div class="dict-entry">${entry ? `<h2>${esc(entry.term)}</h2>${entry.html}` : '<p class="muted">Search for a term above.</p>'}</div>
-    <p class="muted" style="font-size:12px;margin-top:16px">Easton's Bible Dictionary (1897), public domain.</p>`;
+    <p class="muted" style="font-size:12px;margin-top:16px">${esc(dicts.find((d) => d.abbr === S.dict)?.name || "Easton's Bible Dictionary (1897)")}, public domain.</p>`;
 }
 
 function renderNoteEditor() {
@@ -943,7 +1099,7 @@ async function openDrawer(name) {
   $$("#rail button").forEach((b) => b.classList.toggle("active", name ? b.dataset.drawer === name : b.dataset.mview === ($("#app").classList.contains("m-study") ? "study" : "bible")));
   $("#drawer").hidden = !name;
   if (!name) return;
-  const titles = { search: "Search", library: "Library", bookmarks: "Bookmarks", notes: "Notes & highlights", plan: "Today", about: "About Rust-Sword", settings: "Settings", sermon: "Sermon builder", prayer: "Prayer list", live: "Live: share with the congregation" };
+  const titles = { search: "Search", library: "Library", bookmarks: "Bookmarks", notes: "Notes & highlights", plan: "Today", about: "About Rust-Sword", settings: "Settings", sermon: "Sermon builder", prayer: "Prayer list", live: "Live: share with the congregation", confessions: "Creeds & confessions", memory: "Scripture memory", family: "Family devotions" };
   $("#drawer-title").textContent = titles[name];
   const body = $("#drawer-body");
   switch (name) {
@@ -955,6 +1111,9 @@ async function openDrawer(name) {
     case "sermon": renderSermon(body); break;
     case "prayer": renderPrayer(body); break;
     case "live": renderLive(body); break;
+    case "confessions": renderConfessions(body); break;
+    case "memory": renderMemory(body); break;
+    case "family": renderFamily(body); break;
     case "settings": renderSettings(body); break;
     case "about": renderAbout(body); break;
   }
@@ -967,7 +1126,7 @@ function renderSearchDrawer() {
       <input class="field" id="search-q" placeholder="Words, &quot;a phrase&quot;, believ*, or G2316" value="${esc(q.query)}" />
       <div class="form-row">
         <select id="search-mode">
-          ${[["all", "All words"], ["any", "Any word"], ["phrase", "Exact phrase"], ["strongs", "Strong's #"], ["meaning", "By meaning"], ["ask", "Ask the library (question)"], ["works", "In commentaries & works"]].map(([v, l]) => `<option value="${v}" ${q.mode === v ? "selected" : ""}>${l}</option>`).join("")}
+          ${[["all", "All words"], ["any", "Any word"], ["phrase", "Exact phrase"], ["strongs", "Strong's #"], ["meaning", "By meaning"], ["ask", "Ask the library (question)"], ["grammar", "Hebrew / Greek grammar"], ["works", "In commentaries & works"]].map(([v, l]) => `<option value="${v}" ${q.mode === v ? "selected" : ""}>${l}</option>`).join("")}
         </select>
         <select id="search-scope">
           ${[["all", "Whole Bible"], ["ot", "Old Testament"], ["nt", "New Testament"], [`book:${S.book}`, bookName(S.book)]].map(([v, l]) => `<option value="${v}" ${q.scope === v ? "selected" : ""}>${esc(l)}</option>`).join("")}
@@ -987,6 +1146,7 @@ async function runSearch() {
   $("#search-results").innerHTML = '<p class="muted">Searching…</p>';
   if (q.mode === "works") { q.result = null; return searchWorks(q.query, $("#search-results")); }
   if (q.mode === "ask") { q.result = null; return askLibrary(q.query, $("#search-results"), q.scope); }
+  if (q.mode === "grammar") { q.result = null; return searchGrammar(q.query, $("#search-results"), q.scope); }
   if (q.mode === "meaning") {
     q.result = null;
     $("#search-results").innerHTML = `<p class="muted">${SEM.ready ? "Searching by meaning…" : "Preparing search by meaning (first time: about 40 MB download)…"}</p>`;
@@ -1214,11 +1374,12 @@ function renderLibrary(body) {
             : installed.has(m.abbr) && (CATALOG.updates || {})[m.abbr] ? `<span class="mod-actions"><button class="btn" data-update-module="${esc(m.abbr)}">Update</button><button class="btn ghost" data-remove-module="${esc(m.abbr)}">Remove</button></span>`
             : installed.has(m.abbr) ? `<span class="mod-actions"><button class="installed-badge" data-installed="${esc(m.abbr)}" title="Already installed">✓ Installed</button><button class="btn ghost" data-remove-module="${esc(m.abbr)}">Remove</button></span>`
             : `<button class="btn" data-install-module="${esc(m.abbr)}">Install</button>`}</div>`).join("") + (rows.length > 200 ? `<p class="muted">${rows.length - 200} more; refine the search.</p>` : "")
-      : CATALOG.type === "dictionary" && !counts.dictionary ? '<p class="muted">Downloadable dictionaries are coming soon. Easton\'s Bible Dictionary is built in.</p>'
+      : CATALOG.type === "dictionary" && !counts.dictionary ? '<p class="muted">Built in: Easton\'s, Smith\'s, the International Standard Bible Encyclopedia (1915) and Hitchcock\'s Bible Names. Choose one at the top of the Dictionary tab.</p>'
       : '<p class="muted">Nothing matches.</p>'}</div>
     <div class="res-head">On this device</div>
     <button class="btn ghost sm" data-import-esword style="margin:4px 0 8px">Import from e-Sword (.cmti, .cmtx, .notx)</button>
     ${platform !== "desktop" && (U.modules || []).length ? `<button class="btn ghost sm" data-keep-all-offline style="margin:4px 0 8px">Keep every installed module offline</button>` : ""}
+    <button class="btn ghost sm" data-offline-pack style="margin:4px 0 8px" title="Interlinear, word study, confessions, topics, illustrations, maps, dictionaries, search by meaning and your installed modules">⬇ Download everything for offline use</button>
     <div class="res-type res-type-row"><span>Commentaries (${mine("commentary").length})</span>${(U.modules || []).some((m) => shelfOf(m) === "commentary") ? `<button class="link-btn" data-remove-all="commentary">Remove all</button>` : ""}</div>${mine("commentary").map((c) => card(c, "comm")).join("")}
     <div class="res-type res-type-row"><span>Works &amp; sermons (${mine("works").length})</span>${(U.modules || []).some((m) => shelfOf(m) === "works") ? `<button class="link-btn" data-remove-all="works">Remove all</button>` : ""}</div>${mine("works").map((c) => card(c, "work")).join("") || '<p class="muted" style="font-size:12.5px">None installed yet.</p>'}
     <div class="res-type">Dictionaries (${S.info.dictionaries.length})</div>${S.info.dictionaries.map((c) => card(c, "dict")).join("")}
@@ -1244,7 +1405,7 @@ async function renderNotesList(body) {
   if (hls.length) previews = await rpc("verses", { bible: S.bibles[0], refs: hls.slice(0, 300).map(([k]) => +k) });
   const tags = [...new Set(notes.flatMap(([, n]) => noteTags(n.text)))].sort();
   const shown = S.noteTag ? notes.filter(([, n]) => noteTags(n.text).includes(S.noteTag)) : notes;
-  body.innerHTML = `<div class="notes-tools"><button class="btn ghost sm" data-export-notes>Export to Word</button></div>
+  body.innerHTML = `<div class="notes-tools"><button class="btn ghost sm" data-export-notes>Export to Word</button>${notes.length ? `<button class="btn ghost sm" data-notes-share title="A link with your notes inside it (the ones with the selected #tag, or all)">Share link${S.noteTag ? " #" + esc(S.noteTag) : ""}</button>` : ""}</div>
     ${tags.length ? `<div class="term-chips">${tags.map((tg) => `<button data-tag="${esc(tg)}" class="${S.noteTag === tg ? "on" : ""}">#${esc(tg)}</button>`).join("")}</div>` : ""}
     <div class="res-type">Notes (${shown.length}${S.noteTag ? " · #" + esc(S.noteTag) : ""})</div>
     ${shown.length ? shown.map(([k, n]) => `<div class="list-item"><div class="grow" data-goto="${k}" data-tab-open="notes"><b>${esc(refLabel(+k))}</b><div class="note-prev">${noteHtml(n.text)}</div></div>
@@ -1416,6 +1577,9 @@ function renderAbout(body) {
     <p><b>Texts &amp; data</b><br>KJV (1769, with Strong's numbering), ASV (1901) and WEB from eBible.org, public domain.<br>
     Strong's Hebrew &amp; Greek dictionaries, Open Scriptures JSON, CC-BY-SA.<br>
     Interlinear: Open Scriptures Hebrew Bible (WLC, lemmas and morphology), CC BY 4.0; Robinson-Pierpont Byzantine Textform 2018, public domain.<br>
+    Dictionaries: Easton (1897), Smith (1863), ISBE (1915), Hitchcock (1869), public domain, from CrossWire SWORD modules.<br>
+    Creeds, confessions &amp; catechisms: public-domain texts via Creeds.json (Unlicense). Church Fathers: Schaff &amp; Wace, ANF and NPNF, public domain.<br>
+    Narrated audio: World English Bible read by David Williams, public domain (archive.org). Slides: PptxGenJS (MIT).<br>
     Matthew Henry's Concise Commentary and Easton's Bible Dictionary from CCEL, public domain.<br>
     Cross references from OpenBible.info, CC-BY.</p>
     <p><b>Version ${esc(S.info.version)}</b> · ${{ desktop: "desktop app", android: "Android app", web: "web app (WebAssembly)" }[platform]}<br>
@@ -1984,6 +2148,32 @@ function bindEvents() {
     if (e.target.closest("[data-present]")) return present();
     const ts = e.target.closest("[data-to-sermon]");
     if (ts) return addVerseToSermon(+ts.dataset.toSermon);
+    if (e.target.closest("[data-mem-start]")) { U.memory ||= {}; MEM.queue = Object.keys(U.memory).map(Number).filter((id) => U.memory[id].due <= today()); MEM.i = 0; MEM.shown = false; return renderMemory($("#drawer-body")); }
+    if (e.target.closest("[data-mem-show]")) { MEM.shown = true; return renderMemory($("#drawer-body")); }
+    const mg = e.target.closest("[data-mem-grade]");
+    if (mg) { const id = MEM.queue[MEM.i]; memGrade(id, +mg.dataset.memGrade); if (+mg.dataset.memGrade === 0) MEM.queue.push(id); MEM.i++; MEM.shown = false; return renderMemory($("#drawer-body")); }
+    const ma = e.target.closest("[data-mem-add]");
+    if (ma) { memAdd([+ma.dataset.memAdd]); return S.drawer === "memory" && renderMemory($("#drawer-body")); }
+    if (e.target.closest("[data-mem-add-hl]")) { memAdd(Object.keys(U.highlights || {}).map(Number)); return renderMemory($("#drawer-body")); }
+    const md = e.target.closest("[data-mem-del]");
+    if (md) { delete U.memory[md.dataset.memDel]; persist(); return renderMemory($("#drawer-body")); }
+    const fs = e.target.closest("[data-family-shift]");
+    if (fs) { U.settings.familyShift = (U.settings.familyShift || 0) + +fs.dataset.familyShift; return renderFamily($("#drawer-body")); }
+    if (e.target.closest("[data-family-read]")) { const t = $(".family-text")?.innerText || ""; if ("speechSynthesis" in window) { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/^\d+\s|\s\d+\s/g, " ")); u.lang = getLang() === "es" ? "es-ES" : "en-US"; speechSynthesis.speak(u); } return; }
+    if (e.target.closest("[data-family-present]")) { const el = $(".family"); el?.requestFullscreen?.().catch(() => {}); return; }
+    const gp = e.target.closest("[data-gram]");
+    if (gp) { S.search.query = gp.dataset.gram; S.search.mode = "grammar"; const qi = $("#search-q"); if (qi) qi.value = gp.dataset.gram; return runSearch(); }
+    const wb = e.target.closest("[data-ws-book]");
+    if (wb) { Object.assign(S.search, { query: S.strongNum, mode: "strongs", bible: "KJV", scope: `book:${wb.dataset.wsBook}` }); S.drawer = null; openDrawer("search"); return runSearch(); }
+    if (e.target.closest("[data-audio-stop]")) return stopListening();
+    if (e.target.closest("[data-listen]")) return listenChapter();
+    const cfo = e.target.closest("[data-conf-open]");
+    if (cfo) { Object.assign(CONF, { doc: cfo.dataset.confOpen, unit: cfo.dataset.confUnit != null ? +cfo.dataset.confUnit : null, verse: null }); S.drawer = null; return openDrawer("confessions"); }
+    const cv = e.target.closest("[data-conf-verse]");
+    if (cv) { Object.assign(CONF, { doc: null, unit: null, verse: +cv.dataset.confVerse }); S.drawer = null; return openDrawer("confessions"); }
+    if (e.target.closest("[data-conf-back]")) { Object.assign(CONF, { doc: null, unit: null, verse: null }); return renderConfessions($("#drawer-body")); }
+    const pf = e.target.closest("sup.proof[data-proof]");
+    if (pf) { const id = +pf.dataset.proof.split(",")[0]; return go(bookOf(id), Math.floor(id / 1000) % 1000, id % 1000); }
     const rm = e.target.closest("[data-remind]");
     if (rm) return remind(rm.dataset.remind);
     if (e.target.closest("[data-live-start]")) { liveStart(); return renderLive($("#drawer-body")); }
@@ -2004,6 +2194,7 @@ function bindEvents() {
     if (oc) { const m = [...(U.modules || []), ...commTabs("commentary"), ...commTabs("works")].find((x) => x.abbr === oc.dataset.openComm); if (m) { S.tab = shelfOf(m); setSel(S.tab, m.abbr); U.settings.commFilter = "verse"; persist(); } }
     const ko = e.target.closest("[data-keep-offline]");
     if (ko) { ko.disabled = true; return keepOffline(ko.dataset.keepOffline, ko); }
+    if (e.target.closest("[data-offline-pack]")) { const b = e.target.closest("[data-offline-pack]"); b.disabled = true; return offlinePack(b); }
     if (e.target.closest("[data-keep-all-offline]")) {
       const b = e.target.closest("[data-keep-all-offline]"); b.disabled = true;
       for (const m of U.modules || []) { b.textContent = `Downloading ${m.short || m.abbr}…`; await keepOffline(m.abbr); }
@@ -2021,6 +2212,16 @@ function bindEvents() {
       if (sm.dataset.siDel !== undefined) sr.items.splice(i, 1);
       else { const j = i + +sm.dataset.siMove; [sr.items[i], sr.items[j]] = [sr.items[j], sr.items[i]]; }
       sr.updated = Date.now(); persist(); return renderSermon($("#drawer-body"));
+    }
+    if (e.target.closest("[data-sermon-slides]")) { sermonSlides(curSermon()).catch((er) => toast(er.message)); return; }
+    if (e.target.closest("[data-sermon-share]")) { const sr = curSermon(); return shareLink({ kind: "sermon", title: sr.title, sermon: { title: sr.title, items: sr.items } }, "this sermon"); }
+    if (e.target.closest("[data-notes-share]")) { return shareLink(await notesShareObj(), "these notes"); }
+    if (e.target.closest("[data-shared-close]")) { $(".shared-view")?.remove(); history.replaceState(null, "", location.pathname + location.search); return; }
+    if (e.target.closest("[data-shared-save]") && SHARED) {
+      if (SHARED.kind === "sermon") { U.sermons ||= []; const sr = { id: newId(), title: SHARED.sermon.title + " (shared)", items: SHARED.sermon.items, updated: Date.now() }; U.sermons.push(sr); U.settings.sermon = sr.id; }
+      else for (const [id, t] of SHARED.notes) { const cur = U.notes[id]?.text; U.notes[id] = { text: cur && cur !== t ? cur + "\n\n— shared —\n" + t : t, updated: Date.now() }; }
+      persist(); $(".shared-view")?.remove(); history.replaceState(null, "", location.pathname + location.search);
+      return toast(SHARED.kind === "sermon" ? "Saved to your sermons." : "Saved to your notes.");
     }
     if (e.target.closest("[data-sermon-export]")) { const sr = curSermon(); downloadBlob(new Blob(["\ufeff" + sermonHtml(sr)], { type: "application/msword" }), `${sr.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Sermon"}.doc`); return toast("Sermon exported for Word (opens in Word or Google Docs)."); }
     if (e.target.closest("[data-sermon-copy]")) return copyText(sermonText(curSermon()), curSermon().title);
@@ -2180,7 +2381,8 @@ function bindEvents() {
       else U.settings.sermon = t.value;
       persist(); renderSermon($("#drawer-body"));
     }
-    if (t.id === "search-mode") S.search.mode = t.value;
+    if (t.matches?.("[data-audio-on]")) { U.settings.audioOn = t.checked; persist(); }
+    if (t.id === "search-mode") { S.search.mode = t.value; if (t.value === "grammar" && !S.search.query.trim()) $("#search-results").innerHTML = grammarHelp(); }
     if (t.id === "search-scope") S.search.scope = t.value;
     if (t.id === "search-bible") S.search.bible = t.value;
   });
@@ -2394,7 +2596,8 @@ async function interlinearChapter(book) {
 }
 function interlinearHtml(words, book, big = false) {
   const heb = book < 40;
-  return `<div class="il ${heb ? "il-heb" : "il-grk"}${big ? " il-big" : ""}" dir="${heb ? "rtl" : "ltr"}">${words.map(([w, n, m, g]) =>
+  const es = getLang() === "es";
+  return `<div class="il ${heb ? "il-heb" : "il-grk"}${big ? " il-big" : ""}" dir="${heb ? "rtl" : "ltr"}">${words.map(([w, n, m, en, sp]) => [w, n, m, es ? sp || "" : en]).map(([w, n, m, g]) =>
     `<button class="il-w" ${n ? `data-strong="${esc(n)}"` : ""} title="${esc(parseMorph(m, heb))}"><span class="il-o" dir="${heb ? "rtl" : "ltr"}">${esc(w)}</span><span class="il-g" dir="ltr">${esc(g || "·")}</span><span class="il-m" dir="ltr">${esc(n)}${m ? " · " + esc(shortMorph(m, heb)) : ""}</span></button>`).join("")}</div>`;
 }
 const shortMorph = (m, heb) => heb ? m.replace(/^H/, "").replace(/\//g, "+") : m;
@@ -2578,6 +2781,48 @@ async function nextChapterAndRead() {
   if (S.chapter < b.chapters) await go(S.book, S.chapter + 1, 1); else if (S.book < 66) await go(S.book + 1, 1, 1); else return;
   readChapter(1);
 }
+// ---- narrated audio Bible: the World English Bible read by David Williams (public domain, archive.org),
+// one file per chapter; the verse being read is estimated from the length of the WEB verses.
+const AUDIO_BASE = "https://archive.org/download/whetstone-web-david-williams/";
+const AUD = { el: null, marks: [], book: 0, chapter: 0 };
+async function listenChapter() {
+  stopReading();
+  const b = S.info.books[S.book - 1];
+  const url = `${AUDIO_BASE}${b.usfm}_${String(S.chapter).padStart(3, "0")}.mp3`;
+  const web = await rpc("chapter", { bibles: ["WEB"], book: S.book, chapter: S.chapter }).catch(() => null);
+  const lens = (web?.rows || []).map((r) => ({ v: r.v, n: plainSegs(r.texts[0]).length + 12 }));
+  const total = lens.reduce((a, x) => a + x.n, 0) + 40; // the narrator announces the chapter first
+  let acc = 40; AUD.marks = lens.map((x) => { const m = { v: x.v, at: acc / total }; acc += x.n; return m; });
+  AUD.book = S.book; AUD.chapter = S.chapter;
+  $("#audio-bar")?.remove();
+  const bar = document.createElement("div");
+  bar.id = "audio-bar";
+  bar.innerHTML = `<span>🎧 ${esc(bookName(S.book))} ${S.chapter} <small>WEB · read by David Williams</small></span><audio controls autoplay preload="auto" src="${url}"></audio><label><input type="checkbox" data-audio-on ${U.settings.audioOn !== false ? "checked" : ""}/> Next chapter</label><button class="btn sm" data-audio-stop>Close</button>`;
+  document.body.appendChild(bar);
+  const a = AUD.el = bar.querySelector("audio");
+  a.playbackRate = U.settings.audioRate || 1;
+  a.ontimeupdate = () => {
+    if (AUD.book !== S.book || AUD.chapter !== S.chapter || !a.duration) return;
+    const f = a.currentTime / a.duration;
+    const cur = [...AUD.marks].reverse().find((m) => m.at <= f);
+    if (!cur) return;
+    const el = $(`#bible-text .verse[data-v="${cur.v}"]`);
+    if (el && !el.classList.contains("reading")) {
+      $$("#bible-text .verse.reading").forEach((e) => e.classList.remove("reading"));
+      el.classList.add("reading"); el.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  };
+  a.onended = async () => {
+    $$("#bible-text .verse.reading").forEach((e) => e.classList.remove("reading"));
+    if (U.settings.audioOn === false) return;
+    const bk = S.info.books[S.book - 1];
+    if (S.chapter < bk.chapters) await go(S.book, S.chapter + 1, 1); else if (S.book < 66) await go(S.book + 1, 1, 1); else return;
+    listenChapter();
+  };
+  a.onerror = () => toast("The narration could not be loaded (it needs an internet connection).");
+}
+function stopListening() { AUD.el?.pause(); $("#audio-bar")?.remove(); $$("#bible-text .verse.reading").forEach((e) => e.classList.remove("reading")); }
+
 function stopReading() {
   READ.on = false;
   try { speechSynthesis.cancel(); } catch {}
@@ -2700,7 +2945,7 @@ function renderSermon(body) {
         <span class="si-btns"><button data-si-move="-1" ${i ? "" : "disabled"} title="Move up">↑</button><button data-si-move="1" ${i < s.items.length - 1 ? "" : "disabled"} title="Move down">↓</button><button data-si-del title="Remove">✕</button></span></div>
       <textarea data-si-text rows="${it.type === "heading" ? 1 : 3}">${esc(it.text || "")}</textarea>${it.src ? `<small class="muted">${esc(it.src)}</small>` : ""}</div>`).join("") || '<p class="muted">Empty. Add points and notes below, or use “＋ Sermon” on a verse, a commentary selection or an illustration.</p>'}</div>
     <div class="sermon-add"><button class="btn ghost sm" data-si-add="heading">＋ Point</button><button class="btn ghost sm" data-si-add="verse">＋ This verse</button><button class="btn ghost sm" data-si-add="note">＋ Note</button></div>
-    <div class="sermon-actions"><button class="btn" data-sermon-export>Export to Word</button><button class="btn ghost" data-sermon-copy>Copy text</button>${U.sermons.length > 1 ? `<button class="btn ghost" data-sermon-delete>Delete</button>` : ""}</div>`;
+    <div class="sermon-actions"><button class="btn" data-sermon-export>Export to Word</button><button class="btn ghost" data-sermon-slides>Slides (PowerPoint)</button><button class="btn ghost" data-sermon-share>Share link</button><button class="btn ghost" data-sermon-copy>Copy text</button>${U.sermons.length > 1 ? `<button class="btn ghost" data-sermon-delete>Delete</button>` : ""}</div>`;
 }
 function sermonHtml(s) {
   const p = (t) => esc(t || "").replace(/\n/g, "<br>");
@@ -2714,6 +2959,82 @@ function sermonHtml(s) {
   const notes = s.items.filter((it) => it.type === "quote" || it.type === "illus").map((it, i) => `<p style="font-size:10pt">${i + 1}. ${esc(it.src || "")}</p>`).join("");
   return `<html><head><meta charset="utf-8"><title>${esc(s.title)}</title></head><body style="font-family:Georgia,serif;font-size:12pt"><h1>${esc(s.title)}</h1>${body}${notes ? `<hr><h3>Notes</h3>${notes}` : ""}</body></html>`;
 }
+// ---- sermon -> PowerPoint slides (PptxGenJS, loaded on first use): one slide per heading, verse and quote
+let pptxLib = null;
+const loadPptx = () => (pptxLib ||= new Promise((res, rej) => { if (window.PptxGenJS) return res(window.PptxGenJS); const sc = document.createElement("script"); sc.src = "https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"; sc.onload = () => res(window.PptxGenJS); sc.onerror = () => { pptxLib = null; rej(new Error("Slides need an internet connection the first time.")); }; document.head.appendChild(sc); }));
+async function sermonSlides(sr) {
+  toast("Making the slides…");
+  const P = await loadPptx();
+  const pptx = new P();
+  pptx.layout = "LAYOUT_WIDE"; pptx.title = sr.title;
+  const BG = "1B2230", FG = "FFFFFF", ACC = "E7C46A";
+  pptx.defineSlideMaster({ title: "RS", background: { color: BG }, objects: [{ text: { text: sr.title, options: { x: 0.5, y: 7.0, w: 9, h: 0.35, fontSize: 11, color: "8A93A6", fontFace: "Georgia" } } }] });
+  const fit = (t, big, small) => (t.length > 420 ? small - 4 : t.length > 220 ? small : big);
+  const title = pptx.addSlide({ masterName: "RS" });
+  title.addText(sr.title, { x: 0.7, y: 2.4, w: 11.9, h: 1.6, fontSize: 48, bold: true, color: FG, fontFace: "Georgia", align: "center" });
+  const firstVerse = sr.items.find((it) => it.type === "verse");
+  if (firstVerse) title.addText(refLabel(firstVerse.ref), { x: 0.7, y: 4.1, w: 11.9, h: 0.6, fontSize: 24, color: ACC, align: "center", fontFace: "Georgia" });
+  let point = 0;
+  for (const it of sr.items) {
+    const t = String(it.text || "").trim();
+    if (!t) continue;
+    const sl = pptx.addSlide({ masterName: "RS" });
+    if (it.type === "heading") {
+      point++;
+      sl.addText(String(point), { x: 0.7, y: 2.1, w: 11.9, h: 1, fontSize: 28, color: ACC, align: "center", fontFace: "Georgia" });
+      sl.addText(t, { x: 0.7, y: 3.0, w: 11.9, h: 1.8, fontSize: 40, bold: true, color: FG, align: "center", fontFace: "Georgia" });
+    } else if (it.type === "verse") {
+      sl.addText(t, { x: 0.8, y: 0.8, w: 11.7, h: 5.0, fontSize: fit(t, 36, 28), color: FG, fontFace: "Georgia", valign: "middle", align: "center" });
+      sl.addText(`${refLabel(it.ref)}${it.bible ? " (" + it.bible + ")" : ""}`, { x: 0.8, y: 5.9, w: 11.7, h: 0.6, fontSize: 22, color: ACC, align: "center", fontFace: "Georgia" });
+    } else if (it.type === "quote" || it.type === "illus") {
+      sl.addText(`“${t}”`, { x: 0.9, y: 0.8, w: 11.5, h: 5.0, fontSize: fit(t, 30, 24), italic: true, color: FG, fontFace: "Georgia", valign: "middle" });
+      if (it.src) sl.addText(`— ${it.src}`, { x: 0.9, y: 5.9, w: 11.5, h: 0.6, fontSize: 16, color: ACC, align: "right" });
+    } else {
+      sl.addText(t, { x: 0.9, y: 0.8, w: 11.5, h: 5.6, fontSize: fit(t, 30, 24), color: FG, valign: "middle" });
+    }
+  }
+  const blob = await pptx.write({ outputType: "blob" });
+  downloadBlob(blob, `${sr.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Sermon"}.pptx`);
+  toast("Slides saved: open them in PowerPoint, Keynote or Google Slides.");
+}
+
+// ---- share a sermon or notes as a link: the content travels compressed in the link itself
+// (#share=… after the "#", which browsers never send to a server), so nothing is uploaded.
+async function packShare(obj) {
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  const cs = new Blob([bytes]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  const buf = new Uint8Array(await new Response(cs).arrayBuffer());
+  let bin = ""; for (const b of buf) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+async function unpackShare(s) {
+  const bin = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
+  const buf = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  const ds = new Blob([buf]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return JSON.parse(await new Response(ds).text());
+}
+async function shareLink(obj, what) {
+  const link = `${WEB_APP}#share=${await packShare(obj)}`;
+  if (link.length > 60000) return toast("This is too long to share as a link. Export it to Word instead.");
+  if (navigator.share && isPhone()) { try { await navigator.share({ title: obj.title || "Rust-Sword", url: link }); return; } catch {} }
+  await navigator.clipboard?.writeText(link);
+  toast(`Link to ${what} copied. Anyone who opens it can read it and save a copy; nothing is uploaded.`);
+}
+async function notesShareObj() {
+  const ids = Object.keys(U.notes || {}).filter((id) => U.notes[id]?.text && (!S.noteTag || noteTags(U.notes[id].text).includes(S.noteTag))).map(Number).sort((a, b) => a - b);
+  return { kind: "notes", title: `Notes${S.noteTag ? " #" + S.noteTag : ""}`, notes: ids.map((id) => [id, U.notes[id].text]) };
+}
+async function openShared(hash) {
+  try {
+    const d = await unpackShare(hash);
+    const body = d.kind === "sermon" ? sermonHtml(d.sermon).replace(/^.*<body[^>]*>|<\/body>.*$/gs, "")
+      : `<h1>${esc(d.title)}</h1>${d.notes.map(([id, t]) => `<p><a data-goto="${id}"><b>${esc(refLabel(id))}</b></a><br>${esc(t).replace(/\n/g, "<br>")}</p>`).join("")}`;
+    document.body.insertAdjacentHTML("beforeend", `<div class="shared-view"><div class="shared-card"><div class="shared-bar"><b>Shared with you</b><span class="grow"></span><button class="btn" data-shared-save>Save a copy</button><button class="btn ghost" data-shared-close>Close</button></div><div class="shared-body">${body}</div></div></div>`);
+    SHARED = d;
+  } catch { toast("This shared link is damaged or incomplete."); }
+}
+let SHARED = null;
+
 const sermonText = (s) => [s.title, "", ...s.items.map((it) => it.type === "heading" ? `\n${it.text}` : it.type === "verse" ? `  ${refLabel(it.ref)} — ${it.text}` : (it.type === "quote" || it.type === "illus") ? `  “${it.text}” (${it.src || ""})` : it.text)].join("\n");
 
 // ---- prayer list
@@ -2748,9 +3069,11 @@ const COMMANDS = () => [
   ["Cross references", () => setStudyTab("xrefs")], ["Hymns", () => setStudyTab("hymns")], ["Lexicon", () => setStudyTab("lexicon")],
   ["Compare translations", () => setStudyTab("compare")], ["Note on this verse", () => setStudyTab("notes")],
   ["Interlinear: Hebrew / Greek under each verse (on / off)", () => toggleInterlinear()],
-  ["Read this chapter aloud", () => readChapter(1)], ["Stop reading", stopReading],
+  ["Read this chapter aloud", () => readChapter(1)], ["Listen: narrated audio Bible (this chapter)", () => listenChapter()], ["Stop reading", stopReading],
   ["Present this verse full screen", () => present()], ["Share this verse as an image", () => verseCard()],
   ["Add this verse to my sermon", () => addVerseToSermon(vid(S.book, S.chapter, S.verse))],
+  ["Creeds, confessions & catechisms", () => { Object.assign(CONF, { doc: null, unit: null, verse: null }); openDrawerFresh("confessions"); }],
+  ["Scripture memory (flashcards)", () => openDrawerFresh("memory")], ["Family devotions", () => openDrawerFresh("family")],
   ["Open sermon builder", () => openDrawerFresh("sermon")], ["Live: share the verse with the congregation", () => openDrawerFresh("live")], ["Prayer list", () => openDrawerFresh("prayer")],
   ["Search", () => openDrawerFresh("search")], ["Search by meaning", () => { S.search.mode = "meaning"; openDrawerFresh("search"); }],
   ["Search commentaries & works", () => { S.search.mode = "works"; openDrawerFresh("search"); }],
@@ -2819,6 +3142,37 @@ async function keepOffline(abbr, btn) {
   m.offline = true; persist();
   if (btn) btn.textContent = "✓ Offline";
   return true;
+}
+
+// ---- offline pack: every shared data set + every installed module, for church or travel without internet
+async function offlinePack(btn) {
+  const say = (t) => { if (btn) btn.textContent = t; };
+  const jobs = [];
+  const add = (name, files) => files.forEach((f) => jobs.push([name, f]));
+  const ix = {};
+  for (const n of ["interlinear", "confessions", "topics", "illus", "geo"]) ix[n] = await dataIndex(n);
+  if (ix.interlinear) add("interlinear", [...Array.from({ length: 66 }, (_, i) => `${pad2(i + 1)}.json.gz`), ...(ix.interlinear.wsFiles || [])]);
+  if (ix.confessions) add("confessions", [...ix.confessions.docs.map((d) => `${d.id}.json`), ...ix.confessions.books.map((b) => `v-${pad2(b)}.json.gz`)]);
+  if (ix.topics) add("topics", [...new Set(ix.topics.topics.map((t) => `t-${t[2]}.json.gz`)), ...Array.from({ length: 66 }, (_, i) => `v-${pad2(i + 1)}.json.gz`)]);
+  if (ix.illus) add("illus", ix.illus.books.map((b) => `${pad2(b)}.json.gz`));
+  if (ix.geo) add("geo", ["places.json", "events.json", ...ix.geo.books.map((b) => `v-${pad2(b)}.json.gz`)]);
+  let done = 0, failed = 0;
+  const total = jobs.length;
+  let i = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (i < jobs.length) {
+      const [n, f] = jobs[i++];
+      try { await dataFile(n, f); } catch { failed++; }
+      if (++done % 10 === 0) say(`Study data ${done}/${total}…`);
+    }
+  }));
+  say("Search by meaning…");
+  try { await semanticReady(); } catch { failed++; }
+  say("Dictionaries…");
+  for (const d of S.info.dictionaries || []) { try { await rpc("dictionary_terms", { abbr: d.abbr, q: "a" }); } catch {} }
+  for (const m of U.modules || []) { say(`Downloading ${m.short || m.abbr}…`); try { await keepOffline(m.abbr); } catch { failed++; } }
+  say(failed ? `✓ Done (${failed} files could not be fetched)` : "✓ Everything is available offline");
+  toast("Offline pack ready. The narrated audio Bible still streams from the internet.");
 }
 
 // ---- Map & timeline: OpenBible.info places + Theographic dated events
@@ -3138,6 +3492,132 @@ function chunkText(text, limit) {
   return out;
 }
 
+// ---- creeds, confessions & catechisms (confessions/ in the modules repo), linked both ways
+const CONF = { doc: null, unit: null, verse: null };
+const confText = (h) => h.replace(/<ol class="proofs">.*$/s, "").replace(/<sup[^>]*>.*?<\/sup>/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+async function confessionsFor(id) {
+  const ix = await dataIndex("confessions");
+  if (!ix?.books?.includes(bookOf(id))) return [];
+  const v = (await dataFile("confessions", `v-${pad2(bookOf(id))}.json.gz`))[id] || [];
+  const out = [];
+  for (const [doc, i] of v) {
+    const d = await dataFile("confessions", `${doc}.json`).catch(() => null);
+    const u = d?.units[i];
+    if (u) { const t = confText(u.html); out.push({ doc, i, title: d.title, label: u.label, snip: t.length > 180 ? t.slice(0, t.lastIndexOf(" ", 180)) + "…" : t }); }
+  }
+  return out;
+}
+async function renderConfessions(body) {
+  const ix = await dataIndex("confessions");
+  if (!ix) { body.innerHTML = '<p class="muted">The creeds and confessions need an internet connection the first time.</p>'; return; }
+  if (CONF.verse) {
+    const list = await confessionsFor(CONF.verse);
+    body.innerHTML = `<button class="link-btn" data-conf-back>← All documents</button><div class="res-type">${esc(refLabel(CONF.verse))} in the creeds &amp; confessions</div>` +
+      list.map((c) => `<button class="xref" data-conf-open="${esc(c.doc)}" data-conf-unit="${c.i}"><b>${esc(c.title)} ${esc(c.label)}</b><span>${esc(c.snip)}</span></button>`).join("");
+    return;
+  }
+  if (CONF.doc) {
+    const d = await dataFile("confessions", `${CONF.doc}.json`);
+    let lastTitle = "";
+    body.innerHTML = `<button class="link-btn" data-conf-back>← All documents</button>
+      <h3 class="conf-title">${esc(d.title)}</h3><p class="muted" style="font-size:12px">${esc([d.year, (d.authors || []).join(", ")].filter(Boolean).join(" · "))}</p>
+      <div class="conf-doc">${d.units.map((u, i) => {
+        const head = u.title && u.title !== lastTitle ? `<h4 class="conf-ch">${esc(u.label.split(".")[0] && /^\d/.test(u.label) && d.kind === "Confession" ? `Chapter ${u.label.split(".")[0]}. ` : "")}${esc(u.title)}</h4>` : "";
+        lastTitle = u.title || lastTitle;
+        return `${head}<article class="conf-unit" id="conf-u${i}">${u.label && !/^Q/.test(u.label) ? `<span class="conf-label">${esc(u.label)}</span>` : ""}${u.html}</article>`;
+      }).join("")}</div>`;
+    if (CONF.unit != null) setTimeout(() => { const el = $(`#conf-u${CONF.unit}`); el?.scrollIntoView({ block: "start" }); el?.classList.add("flash"); }, 50);
+    return;
+  }
+  const groups = { Creed: "Ancient creeds", Confession: "Confessions", Canon: "Confessions & articles", Catechism: "Catechisms", HenrysCatechism: "Catechisms explained" };
+  const by = {};
+  for (const d of ix.docs) (by[groups[d.kind] || "Other"] ||= []).push(d);
+  body.innerHTML = `<p class="muted" style="font-size:12.5px">Historic creeds, confessions and catechisms. Proof texts open the verse; every verse's study page shows which articles cite it.</p>` +
+    Object.entries(by).map(([g, ds]) => `<div class="res-type">${esc(g)}</div>${ds.map((d) => `<button class="xref" data-conf-open="${esc(d.id)}"><b>${esc(d.title)}</b><span>${esc([d.year, (d.authors || []).join(", "), `${d.units} ${d.kind === "Catechism" || d.kind === "HenrysCatechism" ? "questions" : "articles"}`].filter(Boolean).join(" · "))}</span></button>`).join("")}`).join("");
+}
+
+// ---- Scripture memory: spaced repetition (SM-2) over verses; cards sync via Drive ("mem:<vid>")
+const today = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 864e5);
+const MEM = { queue: null, i: 0, shown: false };
+function memAdd(ids, quiet) {
+  U.memory ||= {};
+  let n = 0;
+  for (const id of ids) if (!U.memory[id]) { U.memory[id] = { added: Date.now(), due: today(), int: 0, ease: 2.5, reps: 0 }; n++; }
+  persist();
+  if (!quiet) status(n ? `${n} verse${n === 1 ? "" : "s"} added to Scripture memory` : "Already in Scripture memory");
+  return n;
+}
+function memGrade(id, q) { // q: 0 again, 3 hard, 4 good, 5 easy
+  const c = U.memory[id];
+  if (q < 3) { c.reps = 0; c.int = 1; }
+  else { c.reps++; c.int = c.reps === 1 ? 1 : c.reps === 2 ? 3 : Math.round(c.int * c.ease * (q === 3 ? 0.8 : q === 5 ? 1.3 : 1)); }
+  c.ease = Math.max(1.3, c.ease + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)));
+  c.due = today() + c.int;
+  persist();
+}
+const hint = (t) => t.replace(/[A-Za-zÀ-ÿ']+/g, (w) => w[0] + "_".repeat(Math.min(6, w.length - 1)));
+async function renderMemory(body) {
+  U.memory ||= {};
+  const ids = Object.keys(U.memory).map(Number);
+  const due = ids.filter((id) => U.memory[id].due <= today()).sort((a, b) => U.memory[a].due - U.memory[b].due);
+  if (MEM.queue) {
+    const id = MEM.queue[MEM.i];
+    if (id == null) { MEM.queue = null; status("Review done. Well done!"); return renderMemory(body); }
+    const [v] = await rpc("verses", { bible: S.bibles[0], refs: [id] });
+    const text = (v?.text || "").replace(/¶\s?/g, "");
+    body.innerHTML = `<div class="mem-card"><div class="mem-ref">${esc(refLabel(id))}</div>
+      <div class="mem-text ${MEM.shown ? "" : "hint"}">${esc(MEM.shown ? text : hint(text))}</div>
+      ${MEM.shown ? `<div class="mem-grade"><button class="btn ghost" data-mem-grade="0">Again</button><button class="btn ghost" data-mem-grade="3">Hard</button><button class="btn" data-mem-grade="4">Good</button><button class="btn ghost" data-mem-grade="5">Easy</button></div>`
+        : `<button class="btn" data-mem-show style="width:100%;justify-content:center">Show the verse</button><p class="muted" style="font-size:12px">Say it aloud from the first letters, then check.</p>`}
+      <p class="muted" style="font-size:12px">${MEM.i + 1} of ${MEM.queue.length}</p></div>`;
+    return;
+  }
+  const hl = Object.keys(U.highlights || {}).map(Number).filter((id) => !U.memory[id]);
+  const vs = ids.length ? await rpc("verses", { bible: S.bibles[0], refs: ids.slice(0, 200) }) : [];
+  body.innerHTML = `<div class="mem-summary"><b>${due.length}</b> verse${due.length === 1 ? "" : "s"} to review today · ${ids.length} in all</div>
+    ${due.length ? `<button class="btn" data-mem-start style="width:100%;justify-content:center">Review now</button>` : `<p class="muted">Nothing due today. Add verses to start memorising.</p>`}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0"><button class="btn ghost sm" data-mem-add="${vid(S.book, S.chapter, S.verse)}">＋ ${esc(refLabel(vid(S.book, S.chapter, S.verse)))}</button>${hl.length ? `<button class="btn ghost sm" data-mem-add-hl>＋ My ${hl.length} highlighted verses</button>` : ""}</div>
+    ${ids.sort((a, b) => a - b).map((id, i) => `<div class="mem-row"><a data-goto="${id}">${esc(refLabel(id))}</a><span class="muted">${U.memory[id].reps ? `next in ${Math.max(0, U.memory[id].due - today())} d` : "new"}</span><button class="icon-btn" data-mem-del="${id}" title="Remove"><svg><use href="#i-x"/></svg></button><small>${esc((vs[ids.indexOf(id)]?.text || "").replace(/¶\s?/g, "").slice(0, 90))}</small></div>`).join("")}`;
+}
+
+// ---- family devotions: a short passage a day, three questions, a prayer and a hymn, in large type
+const FAMILY = ("1001001-1001031 1002007-1002025 1003001-1003024 1006009-1006022 1012001-1012009 1022001-1022019 1037002-1037036 1045001-1045015 " +
+  "2002001-2002010 2003001-2003015 2012021-2012032 2014013-2014031 2016011-2016021 2020001-2020017 4021004-4021009 6006001-6006020 7006011-7006024 " +
+  "8001001-8001022 9003001-9003021 9017032-9017050 11003005-11003014 11017008-11017024 11018030-11018039 12005001-12005014 16008001-16008012 " +
+  "17004001-17004017 18001001-18001022 19001001-19001006 19008001-19008009 19019001-19019014 19023001-19023006 19034001-19034010 19046001-19046011 " +
+  "19051001-19051012 19091001-19091016 19100001-19100005 19103001-19103014 19119009-19119016 19121001-19121008 19139001-19139014 19145001-19145021 " +
+  "20003001-20003012 23006001-23006008 23040025-23040031 23053001-23053012 27003013-27003030 27006010-27006023 32001001-32001017 32003001-32003010 " +
+  "40001018-40001025 40002001-40002012 40004001-40004011 40005001-40005016 40006005-40006015 40006025-40006034 40007024-40007029 40008023-40008027 " +
+  "40013001-40013009 40014013-40014021 40014022-40014033 40018001-40018014 40022034-40022040 40025031-40025046 40028001-40028020 41002001-41002012 " +
+  "41004035-41004041 41005021-41005043 41010013-41010016 41010046-41010052 42002001-42002020 42002041-42002052 42005001-42005011 42010025-42010037 " +
+  "42010038-42010042 42015001-42015010 42015011-42015032 42019001-42019010 42024013-42024035 43001001-43001014 43002001-43002011 43003001-43003021 " +
+  "43004007-43004026 43006001-43006014 43009001-43009012 43010001-43010018 43011017-43011044 43013001-43013017 43014001-43014006 43015001-43015011 " +
+  "43019016-43019030 43020001-43020018 43021001-43021017 44001001-44001011 44002001-44002013 44003001-44003010 44009001-44009019 44012001-44012017 " +
+  "44016016-44016034 45005001-45005011 45008028-45008039 45012009-45012021 46013001-46013013 48005016-48005026 49002001-49002010 49006001-49006009 " +
+  "50004004-50004009 51003012-51003017 58011001-58011016 58012001-58012003 59001002-59001008 59003001-59003012 62001005-62001010 62004007-62004012 66021001-66021007").split(" ").map((r) => r.split("-").map(Number));
+const FAMILY_Q = [["Who is God in this passage, and what is He like?", "What did the people in it do, and why?", "What does this teach our family to do or believe this week?"],
+  ["What surprised you in this reading?", "How do we see Jesus, or our need of Him, here?", "Is there a promise to trust or a command to obey?"],
+  ["What would you have felt if you were there?", "What does this show us about sin and about grace?", "What can we thank God for because of this passage?"]];
+async function renderFamily(body) {
+  const n = today() + (U.settings.familyShift || 0);
+  const [a, z] = FAMILY[((n % FAMILY.length) + FAMILY.length) % FAMILY.length];
+  const refs = []; for (let x = a; x <= z; x++) refs.push(x);
+  const vs = await rpc("verses", { bible: S.bibles[0], refs });
+  const qs = FAMILY_Q[n % FAMILY_Q.length];
+  let hy = await rpc("hymns", { book: bookOf(a), chapter: Math.floor(a / 1000) % 1000, verse: a % 1000 }).catch(() => null);
+  let hymn = hy?.verse?.[0] || hy?.chapter?.[0];
+  if (!hymn) { hy = await rpc("hymns", { book: 19, chapter: (n % 150) + 1, verse: 1 }).catch(() => null); hymn = hy?.verse?.[0] || hy?.chapter?.[0]; }
+  const label = `${refLabel(a)}–${z % 1000}`;
+  body.innerHTML = `<div class="family">
+    <div class="family-nav"><button class="btn ghost sm" data-family-shift="-1">‹ Yesterday</button><span>${new Date(Date.now() + (U.settings.familyShift || 0) * 864e5).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</span><button class="btn ghost sm" data-family-shift="1">Tomorrow ›</button></div>
+    <h3><a data-goto="${a}">${esc(label)}</a></h3>
+    <div class="family-text">${vs.filter((v) => v?.text).map((v, i) => `<sup>${(refs[i] % 1000)}</sup> ${esc(v.text.replace(/¶\s?/g, ""))}`).join(" ")}</div>
+    <h4>Talk about it</h4><ol class="family-q">${qs.map((q) => `<li>${esc(q)}</li>`).join("")}</ol>
+    <h4>Pray</h4><p>Thank God for one thing in this passage, and ask Him to help each of you live it out today.</p>
+    ${hymn ? `<h4>Sing</h4><div class="family-hymn"><b>${esc(hymn.title || hymn.verses?.[0]?.[0] || "")}</b><small>${esc(hymn.author || "")}</small><p>${(hymn.verses?.[0] || []).map(esc).join("<br>")}</p></div>` : ""}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn ghost sm" data-family-read>🔊 Read it aloud</button><button class="btn ghost sm" data-family-present>⛶ Full screen</button></div></div>`;
+}
+
 // ---- live church sharing: the preacher's verse appears on every phone that joined.
 // Messages go through ntfy.sh (a free, open-source relay) on a random room name; only the
 // verse reference and Bible abbreviation are sent, never notes or personal data.
@@ -3246,6 +3726,8 @@ async function boot() {
     initSync();
     setInterval(remindTick, 60000); setTimeout(remindTick, 5000);
     if (new URLSearchParams(location.search).has("today")) setTimeout(() => openDrawerFresh("plan"), 600);
+    if (location.hash.startsWith("#share=")) openShared(location.hash.slice(7));
+    addEventListener("hashchange", () => { if (location.hash.startsWith("#share=")) { $(".shared-view")?.remove(); openShared(location.hash.slice(7)); } });
     const liveParam = new URLSearchParams(location.search).get("live");
     if (liveParam) liveJoin(liveParam);
   } catch (e) {

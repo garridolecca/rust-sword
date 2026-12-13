@@ -333,7 +333,10 @@ if __name__ == "__main__":
         "books": books,
         "bibles": bibles,
         "commentaries": commentaries,
-        "dictionaries": [{"abbr": "EBD", "name": "Easton's Bible Dictionary (1897)", "file": "dict-easton.json"}],
+        "dictionaries": [{"abbr": "EBD", "name": "Easton's Bible Dictionary (1897)", "file": "dict-easton.json"}] + [d for d in [
+            {"abbr": "SBD", "name": "Smith's Bible Dictionary (1863)", "file": "dict-smith.json"},
+            {"abbr": "ISBE", "name": "International Standard Bible Encyclopedia (1915)", "file": "dict-isbe.json"},
+            {"abbr": "HBN", "name": "Hitchcock's Bible Names (1869)", "file": "dict-hitchcock.json"}] if (OUT / d["file"]).exists()],  # tools/build_dicts.py
         "lexicon": "strongs.json",
         "devotional": "devotional-morneve.json",
         "hymns": "hymns.json",

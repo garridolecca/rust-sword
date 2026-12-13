@@ -29,6 +29,12 @@ jobs:
             echo "::warning::GOOGLE_WEB_CLIENT_ID not set: web Drive sync will show 'not available'"
           fi
       - run: ./tools/build_web.sh
+      # end-to-end smoke tests in Chromium against the built site (tests/e2e/smoke.mjs)
+      - name: Smoke tests
+        run: |
+          npm i --no-save --silent playwright@1.47.2
+          npx playwright install --with-deps chromium
+          node tests/e2e/smoke.mjs
       - uses: actions/upload-pages-artifact@v3
         with: { path: dist }
   deploy:

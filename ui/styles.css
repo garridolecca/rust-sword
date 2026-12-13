@@ -673,3 +673,67 @@ html.standalone .statusbar { padding-bottom: env(safe-area-inset-bottom, 0px); h
 .live-full p { font-size: 28px; margin: 0; }
 .live-full b { font-size: 48px; letter-spacing: .12em; }
 .live-full small { font-size: 14px; color: #555; word-break: break-all; text-align: center; }
+.dict-head { display: flex; gap: 6px; width: 100%; }
+.dict-head .field { flex: 1; min-width: 0; }
+.dict-head select { max-width: 45%; }
+
+/* ---- creeds & confessions */
+.conf-title { font: 600 20px/1.25 Georgia, serif; margin: 8px 0 2px; }
+.conf-ch { margin: 18px 0 6px; font-size: 14px; color: var(--accent); }
+.conf-unit { position: relative; padding: 6px 0 8px; border-bottom: 1px solid var(--border); font-size: calc(14px * var(--ss, 1)); line-height: 1.55; }
+.conf-unit p { margin: 0 0 6px; }
+.conf-label { font-size: 11px; color: var(--text-3); font-weight: 600; }
+.conf-unit .q { margin-top: 4px; }
+.conf-unit .subq { margin-left: 12px; font-size: .95em; }
+.conf-unit.flash { animation: conf-flash 2s ease; }
+@keyframes conf-flash { from { background: color-mix(in srgb, var(--accent) 18%, transparent); } }
+sup.proof { color: var(--accent); cursor: pointer; font-size: .7em; }
+ol.proofs { list-style: none; padding: 0; margin: 4px 0 0; font-size: 12px; color: var(--text-3); }
+ol.proofs li { margin: 2px 0; }
+
+/* ---- scripture memory */
+.mem-summary { font-size: 15px; margin-bottom: 10px; }
+.mem-card { border: 1px solid var(--border); border-radius: 12px; padding: 16px; background: var(--surface); }
+.mem-ref { font-weight: 700; color: var(--accent); margin-bottom: 8px; }
+.mem-text { font: 18px/1.6 Georgia, serif; margin-bottom: 12px; }
+.mem-text.hint { letter-spacing: .04em; color: var(--text-2); }
+.mem-grade { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 6px; }
+.mem-grade .btn { justify-content: center; }
+.mem-row { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.mem-row small { grid-column: 1 / -1; color: var(--text-3); }
+/* ---- family devotions */
+.family { font-size: 17px; line-height: 1.6; background: var(--bg, inherit); }
+.family:fullscreen { padding: 40px max(24px, 10vw); font-size: 26px; overflow: auto; background: var(--panel, #fff); }
+.family h3 { font: 600 22px Georgia, serif; margin: 10px 0 6px; }
+.family h4 { margin: 16px 0 4px; font-size: 14px; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
+.family-text { font-family: Georgia, serif; }
+.family-text sup { color: var(--text-3); font-size: .6em; }
+.family-q li { margin: 4px 0; }
+.family-nav { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 13px; }
+.family-hymn small { display: block; color: var(--text-3); font-size: 12px; }
+.family-hymn p { font-style: italic; margin: 4px 0; }
+
+/* ---- word study & guide */
+.ws-h { margin: 18px 0 6px; font-size: 15px; }
+.ws-h small { color: var(--text-3); font-weight: normal; font-size: 12px; }
+.ws-chart { display: flex; align-items: flex-end; gap: 1px; height: 90px; overflow-x: auto; padding-bottom: 2px; }
+.ws-col { flex: 1 0 12px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; border: 0; background: none; padding: 0; cursor: pointer; min-width: 12px; }
+.ws-col span { width: 100%; background: var(--accent); border-radius: 2px 2px 0 0; opacity: .8; }
+.ws-col small { font-size: 8px; color: var(--text-3); writing-mode: vertical-rl; transform: rotate(180deg); height: 26px; overflow: hidden; }
+.ws-forms { display: flex; flex-wrap: wrap; gap: 4px 10px; font-family: "SBL Hebrew", "Times New Roman", serif; font-size: 16px; }
+.ws-forms small { font-family: system-ui; font-size: 10px; color: var(--text-3); }
+.guide-outline { padding-left: 20px; font-size: 13px; }
+.guide-outline li { margin: 3px 0; }
+.guide-conf { font-size: 13px; margin: 4px 0; }
+.gram-w { font-family: "SBL Hebrew", "Times New Roman", serif; font-weight: normal; }
+.gram-help code { background: var(--surface); padding: 1px 4px; border-radius: 4px; }
+
+/* ---- shared view */
+.shared-view { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.shared-card { background: var(--panel, var(--bg)); color: var(--text); border-radius: 14px; max-width: 760px; width: 100%; max-height: 90vh; display: flex; flex-direction: column; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
+.shared-bar { display: flex; gap: 8px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.shared-body { overflow: auto; padding: 8px 20px 20px; font-family: Georgia, serif; }
+#audio-bar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 61; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 8px 12px; box-shadow: 0 8px 28px rgba(0,0,0,.2); font-size: 13px; max-width: calc(100vw - 32px); }
+#audio-bar small { color: var(--text-3); display: block; font-size: 11px; }
+#audio-bar audio { height: 34px; max-width: 320px; }

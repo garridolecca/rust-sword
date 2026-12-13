@@ -72,6 +72,7 @@ function items(U) {
   if (U.plan?.kind) out.pk = U.plan.kind;
   for (const x of U.sermons || []) out[`sm:${x.id}`] = x;
   for (const x of U.prayers || []) out[`pr:${x.id}`] = x;
+  for (const [id, c] of Object.entries(U.memory || {})) if (c) out[`mem:${id}`] = c;
   for (const m of U.modules || []) if (!m.local) out[`m:${m.abbr}`] = m;
   for (const [k, v] of Object.entries(U.settings || {})) if (!LOCAL_SETTINGS.includes(k) && v !== undefined) out[`s:${k}`] = v;
   if (U.last?.book) out.pos = { book: U.last.book, chapter: U.last.chapter, verse: U.last.verse, bibles: U.last.bibles };
@@ -80,7 +81,7 @@ function items(U) {
 
 function applyItems(U, it) {
   const localMods = (U.modules || []).filter((m) => m.local);
-  U.notes = {}; U.highlights = {}; U.bookmarks = []; U.modules = [...localMods]; U.sermons = []; U.prayers = [];
+  U.notes = {}; U.highlights = {}; U.bookmarks = []; U.modules = [...localMods]; U.sermons = []; U.prayers = []; U.memory = {};
   U.plan = { ...(U.plan || {}), done: {} };
   delete U.plan.start; delete U.plan.kind;
   const local = Object.fromEntries(LOCAL_SETTINGS.filter((k) => k in (U.settings || {})).map((k) => [k, U.settings[k]]));
@@ -95,6 +96,7 @@ function applyItems(U, it) {
     else if (k === "pk") U.plan.kind = v;
     else if (kind === "sm") U.sermons.push(v);
     else if (kind === "pr") U.prayers.push(v);
+    else if (kind === "mem") U.memory[id] = v;
     else if (kind === "n") U.notes[id] = { text: v.text, updated: Date.now() };
     else if (kind === "h") U.highlights[id] = v;
     else if (kind === "b") U.bookmarks.push({ id: +id, text: v.text, added: v.added });
@@ -289,6 +291,7 @@ export function summarize(it) {
     if (kind === "n") n.notes++; else if (kind === "h") n.highlights++; else if (kind === "b") n.bookmarks++;
     else if (kind === "m") n.modules++; else if (kind === "s") n.settings++; else if (kind === "p") n.plan++;
     else if (kind === "sm") n.sermons = (n.sermons || 0) + 1; else if (kind === "pr") n.prayers = (n.prayers || 0) + 1;
+    else if (kind === "mem") n.memory = (n.memory || 0) + 1;
   }
   return n;
 }

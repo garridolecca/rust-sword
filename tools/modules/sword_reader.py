@@ -62,7 +62,7 @@ def entries(path, testament, books, verse_counts, wide=True):
                 slot += 1
 
 
-def ld_entries(base, compressed=True):
+def ld_entries(base, compressed=True, rawld4=True, encoding="utf-8"):
     """SWORD lexicon/dictionary (RawLD / zLD): yields (key, text).
     base = path without extension (…/dict). idx: (offset u32, size u32) into .dat;
     .dat holds 'KEY\r\n' then the text (RawLD) or a (block u32, entry u32) pointer (zLD)."""
@@ -84,8 +84,9 @@ def ld_entries(base, compressed=True):
             blocks[n] = (raw, ents)
         return blocks[n]
 
-    for i in range(0, len(idx) - 7, 8):
-        off, size = struct.unpack_from("<II", idx, i)
+    step, fmt = (8, "<II") if (compressed or rawld4) else (6, "<IH")  # plain RawLD: u16 sizes
+    for i in range(0, len(idx) - step + 1, step):
+        off, size = struct.unpack_from(fmt, idx, i)
         rec = dat[off:off + size]
         cut = rec.find(b"\n")
         key = rec[:cut].rstrip(b"\r").decode("utf-8", "replace")
@@ -100,5 +101,5 @@ def ld_entries(base, compressed=True):
             eo, es = ents[en]
             text = raw[eo:eo + es].decode("utf-8", "replace").rstrip("\x00")
         else:
-            text = body.decode("utf-8", "replace")
+            text = body.decode(encoding, "replace")
         yield key, text
