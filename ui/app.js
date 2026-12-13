@@ -626,6 +626,10 @@ async function renderVerseStudy(stale) {
   if (stale()) return;
   if (conf.length) html += `<section class="vs-sec"><h4>In the creeds &amp; confessions <small>${conf.length}</small></h4>${conf.slice(0, 6).map((c) =>
     `<button class="xref" data-conf-open="${esc(c.doc)}" data-conf-unit="${c.i}"><b>${esc(c.title)} ${esc(c.label)}</b><span>${esc(c.snip)}</span></button>`).join("")}${conf.length > 6 ? `<button class="link-btn" data-conf-verse="${id}">All ${conf.length} →</button>` : ""}</section>`;
+  const inBooks = await booksFor(id).catch(() => []);
+  if (stale()) return;
+  if (inBooks.length) html += `<section class="vs-sec"><h4>In books <small>${inBooks.length}</small></h4>${inBooks.slice(0, 6).map((x) =>
+    `<button class="xref" data-open-book-ch="${esc(x.doc)}" data-ch="${x.i}" data-range="${id}"><b>${esc(x.d.title)}</b><span>${esc(x.d.author)}</span></button>`).join("")}</section>`;
   if (topics.length) html += `<section class="vs-sec"><h4>Topics</h4><div class="term-chips">${topics.map((t) => `<button data-topic="${esc(t)}">${esc(t)}</button>`).join("")}</div></section>`;
   html += `<section class="vs-sec"><h4>Your study</h4>
     <div class="hl-row">${HL_COLORS.map((c) => `<button class="hl-${c}${hl === c ? " on" : ""}" data-hl="${c}" title="Highlight ${c}"></button>`).join("")}<button class="clear" data-hl="" title="Remove highlight"><svg><use href="#i-x"/></svg></button></div>
@@ -927,9 +931,24 @@ async function renderLexicon(stale) {
     <div class="lex-row"><label>Translated in the KJV as</label>
       <div class="bars">${d.renderings.map(([w, n]) => `<div class="bar-row"><span>${esc(w)}</span><span class="b" style="width:${(n / max) * 100}%"></span><span class="n">${n}</span></div>`).join("")}</div></div>
     <div class="lex-row" style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-find-strong="${esc(d.num)}"><svg><use href="#i-search"/></svg>Find all ${d.verses} verses</button>${e.xlit ? `<button class="btn ghost" data-word-works="${esc(e.xlit)}">What the commentators say about “${esc(e.xlit)}”</button>` : ""}</div>
+    <div id="full-lex"></div>
     <div id="word-study"></div>
     <p class="muted" style="font-size:12px">Strong's Exhaustive Concordance (1890/1894) · JSON by Open Scriptures, CC-BY-SA.</p>`;
+  fullLexicon(d.num, stale).catch(() => {});
   wordStudy(d.num, stale).catch(() => {});
+}
+
+// ---- full lexicons keyed to Strong's: Abbott-Smith (Greek) and Brown-Driver-Briggs (Hebrew), English only
+async function fullLexicon(num, stale) {
+  if (getLang() === "es") return;
+  const ix = await dataIndex("lexicons");
+  const k = String(num).toUpperCase().replace(/^([GH])0*/, "$1");
+  if (!ix?.lex?.[k[0]]) return;
+  const m = await dataFile("lexicons", `lx-${k[0]}${Math.floor(+k.slice(1) / (ix.bucket || 200))}.json.gz`).catch(() => null);
+  const el = $("#full-lex");
+  if (!m?.[k] || !el || stale()) return;
+  el.innerHTML = `<details class="lex-full" open><summary>${esc(ix.lex[k[0]].name)}</summary><div class="lex-full-body">${m[k]}</div>
+    <p class="muted" style="font-size:12px">${esc(ix.lex[k[0]].license)}</p></details>`;
 }
 
 // ---- word study: forms, renderings (KJV + RV1909), where the word is used, key verses
@@ -1418,10 +1437,29 @@ function renderLibrary(body) {
     <div class="res-type res-type-row"><span>Works &amp; sermons (${mine("works").length})</span>${(U.modules || []).some((m) => shelfOf(m) === "works") ? `<button class="link-btn" data-remove-all="works">Remove all</button>` : ""}</div>${mine("works").map((c) => card(c, "work")).join("") || '<p class="muted" style="font-size:12.5px">None installed yet.</p>'}
     <div class="res-type">Dictionaries (${dictsHere.length})</div>${dictsHere.map((c) => card(c, "dict")).join("")}
     <div class="res-type">Bibles</div>${langBibles().map((b) => card(b, "bible", S.bibles.includes(b.abbr))).join("")}
+    <div id="lib-books"></div>
     <div class="res-type">Lexicon &amp; tools</div>
     <div class="res-card"><b>Strong's Hebrew &amp; Greek Dictionaries</b><small>14,197 entries, keyed to the KJV text</small></div>
     <div class="res-card"><b>Cross references</b><small>340,000 links from OpenBible.info, ranked by votes</small></div>`;
   if (!CATALOG.list && !CATALOG.error) loadCatalog().then(() => S.drawer === "library" && renderLibrary($("#drawer-body")));
+  renderLibraryBooks();
+}
+
+/** History & background books (Josephus, Edersheim, Foxe…), read in the full-book reader. English only. */
+async function renderLibraryBooks() {
+  const el = $("#lib-books");
+  if (!el || getLang() === "es") return;
+  const ix = await dataIndex("books");
+  if (!ix?.docs?.length || !el.isConnected) return;
+  el.innerHTML = `<div class="res-type">Books: history &amp; background (${ix.docs.length})</div>` + ix.docs.map((d) =>
+    `<button class="xref" data-open-book="${esc(d.id)}" data-page=""><b>${esc(d.title)}</b><span>${esc([d.author, d.year, `${d.units} chapters`].filter(Boolean).join(" · "))}</span></button>`).join("");
+}
+async function booksFor(id) {
+  if (getLang() === "es") return [];
+  const ix = await dataIndex("books");
+  if (!ix?.books?.includes(bookOf(id))) return [];
+  const v = (await dataFile("books", `v-${pad2(bookOf(id))}.json.gz`))[id] || [];
+  return v.map(([doc, i]) => ({ doc, i, d: ix.docs.find((x) => x.id === doc) })).filter((x) => x.d);
 }
 
 function renderBookmarks(body) {
@@ -1614,6 +1652,10 @@ function renderAbout(body) {
     Spanish: Reina-Valera 1909, Biblia en Español Sencillo, Biblia Libre para el Mundo and Biblia Libre Latinoamericana (eBible.org); Reina-Valera 1865 and the 1858 New Testament (CrossWire SWORD), all public domain.<br>
     Strong's Hebrew &amp; Greek dictionaries, Open Scriptures JSON, CC-BY-SA.<br>
     Interlinear: Open Scriptures Hebrew Bible (WLC, lemmas and morphology), CC BY 4.0; Robinson-Pierpont Byzantine Textform 2018, public domain.<br>
+    Lexicons: G. Abbott-Smith, <i>Manual Greek Lexicon of the NT</i> (1922), public domain (CrossWire); Brown-Driver-Briggs Hebrew Lexicon (1906), public-domain text, digitization © Open Scriptures Hebrew Bible Project, CC BY 4.0.<br>
+    More Bibles: JPS (1917), Revised Version (1885), Brenton's Septuagint (1851), Webster (1833), Bible in Basic English, Weymouth NT, Murdock NT (eBible.org and CrossWire, public domain).<br>
+    Dictionaries: American Tract Society Bible Dictionary (1859), public domain; Webster's 1828 Dictionary (CrossWire, CC BY-SA 4.0).<br>
+    Books: Josephus (Whiston) and Foxe from Project Gutenberg; Edersheim from the Christian Classics Ethereal Library; Bruce and Ramsay scanned by the Internet Archive. All public domain.<br>
     Dictionaries: Easton (1897), Smith (1863), ISBE (1915), Hitchcock (1869), public domain, from CrossWire SWORD modules.<br>
     Creeds, confessions &amp; catechisms: public-domain texts via Creeds.json (Unlicense). Church Fathers: Schaff &amp; Wace, ANF and NPNF, public domain.<br>
     Narrated audio: World English Bible read by David Williams, public domain (archive.org). Slides: PptxGenJS (MIT).<br>
@@ -1777,6 +1819,12 @@ async function loadChunkFor(i) {
       }
     }
   });
+}
+
+/** Open a book at a chapter by position (the books dataset indexes verses by chapter number). */
+async function openBookAt(id, i, range) {
+  try { const m = await fetchJsonCached(`${bookBase(id)}/meta.json`); return openBook(id, m.pages[i] ?? m.pages[0], range); }
+  catch (e) { toast(`Could not open the book: ${e.message}`); }
 }
 
 function readerGoto(delta, label) {
@@ -2285,6 +2333,8 @@ function bindEvents() {
     if (co) { S.tab = co.dataset.shelf; setSel(co.dataset.shelf, co.dataset.commOpen); persist(); return renderStudy(); }
     const ob = e.target.closest("[data-open-book]");
     if (ob) { e.preventDefault(); return openBook(ob.dataset.openBook, ob.dataset.page, ob.dataset.range); }
+    const obc = e.target.closest("[data-open-book-ch]");
+    if (obc) { e.preventDefault(); return openBookAt(obc.dataset.openBookCh, +obc.dataset.ch, obc.dataset.range); }
     const rd = e.target.closest("[data-reader]");
     if (rd) {
       if (rd.dataset.reader === "close") return closeReader();
@@ -3188,7 +3238,9 @@ async function offlinePack(btn) {
   const jobs = [];
   const add = (name, files) => files.forEach((f) => jobs.push([name, f]));
   const ix = {};
-  for (const n of ["interlinear", "confessions", "topics", "illus", "geo"]) ix[n] = await dataIndex(n);
+  for (const n of ["interlinear", "confessions", "topics", "illus", "geo", "lexicons", "books"]) ix[n] = await dataIndex(n);
+  if (ix.lexicons) add("lexicons", ix.lexicons.files || []);
+  if (ix.books) add("books", ix.books.books.map((b) => `v-${pad2(b)}.json.gz`));
   if (ix.interlinear) add("interlinear", [...Array.from({ length: 66 }, (_, i) => `${pad2(i + 1)}.json.gz`), ...(ix.interlinear.wsFiles || [])]);
   if (ix.confessions) add("confessions", [...ix.confessions.docs.map((d) => `${d.id}.json`), ...ix.confessions.books.map((b) => `v-${pad2(b)}.json.gz`)]);
   if (ix.topics) add("topics", [...new Set(ix.topics.topics.map((t) => `t-${t[2]}.json.gz`)), ...Array.from({ length: 66 }, (_, i) => `v-${pad2(i + 1)}.json.gz`)]);

@@ -22,6 +22,8 @@ DICTS = [
     ("SBD", "Smith's Bible Dictionary (1863)", "dict-smith.json", "Smith/modules/lexdict/rawld/smith/smith", False),
     ("ISBE", "International Standard Bible Encyclopedia (1915)", "dict-isbe.json", "ISBE/modules/lexdict/zld/isbe/isbe", True),
     ("HBN", "Hitchcock's Bible Names (1869)", "dict-hitchcock.json", "Hitchcock/modules/lexdict/zld/hitchcock/dict", True),
+    ("ATS", "American Tract Society Bible Dictionary (1859)", "dict-ats.json", "AmTract/modules/lexdict/rawld/amtract/amtract", False),
+    ("W1828", "Webster's Dictionary of the English Language (1828)", "dict-webster1828.json", "Webster1828/modules/lexdict/zld/webster1828/dict", True),
 ]
 
 

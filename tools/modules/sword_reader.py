@@ -20,12 +20,37 @@ def _read_blocks(base):
 
 
 def has_testament(path, testament):
-    return any((Path(path) / f"{testament}.{p}zv").exists() for p in "bcv")
+    return any((Path(path) / f"{testament}.{p}zv").exists() for p in "bcv") or (Path(path) / f"{testament}.vss").exists()
+
+
+def raw_entries(path, testament, books, verse_counts, wide=False):
+    """RawText / RawCom (uncompressed): <t>.vss = offset(u32) size(u16|u32) per verse slot, <t> = text."""
+    vss = (Path(path) / f"{testament}.vss").read_bytes()
+    data = (Path(path) / testament).read_bytes()
+    rec = 8 if wide else 6
+    seen = {}
+    slot = 2
+    for b in books:
+        slot += 1
+        for c, nv in enumerate(verse_counts[b], start=1):
+            slot += 1
+            for v in range(1, nv + 1):
+                o = slot * rec
+                if o + rec <= len(vss):
+                    off, size = struct.unpack_from("<II" if wide else "<IH", vss, o)
+                    if size:
+                        t = data[off:off + size].decode("utf-8", "replace")
+                        if t.strip():
+                            yield (b * 1_000_000 + c * 1000 + v, off, t)
+                slot += 1
 
 
 def entries(path, testament, books, verse_counts, wide=True):
     """path: folder with ot.?z* / nt.?z* (b = blocked by book, c = by chapter, v = by verse);
     books: list of book numbers in this testament (1..39 or 40..66)."""
+    if (Path(path) / f"{testament}.vss").exists() and not any((Path(path) / f"{testament}.{p}zv").exists() for p in "cbv"):
+        yield from raw_entries(path, testament, books, verse_counts, wide)
+        return
     prefix = next(p for p in "cbv" if (Path(path) / f"{testament}.{p}zv").exists())
     base = Path(path) / f"{testament}.{prefix}zv"
     bzv = base.read_bytes()

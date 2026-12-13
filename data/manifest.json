@@ -488,6 +488,55 @@
    "strongs": false,
    "lang": "en",
    "file": "bible-dra.json"
+  },
+  {
+   "abbr": "RV",
+   "name": "Revised Version (1885)",
+   "strongs": false,
+   "lang": "en",
+   "file": "bible-rv.json"
+  },
+  {
+   "abbr": "WBS",
+   "name": "Noah Webster's Bible (1833)",
+   "strongs": false,
+   "lang": "en",
+   "file": "bible-wbs.json"
+  },
+  {
+   "abbr": "JPS",
+   "name": "Jewish Publication Society Old Testament (1917)",
+   "strongs": false,
+   "lang": "en",
+   "file": "bible-jps.json"
+  },
+  {
+   "abbr": "LXXE",
+   "name": "Brenton's English Septuagint (1851)",
+   "strongs": false,
+   "lang": "en",
+   "file": "bible-lxxe.json"
+  },
+  {
+   "abbr": "BBE",
+   "name": "Bible in Basic English (1949/1964)",
+   "strongs": false,
+   "lang": "en",
+   "file": "bible-bbe.json"
+  },
+  {
+   "abbr": "WNT",
+   "name": "Weymouth New Testament (1912)",
+   "strongs": false,
+   "lang": "en",
+   "file": "bible-wnt.json"
+  },
+  {
+   "abbr": "MURD",
+   "name": "Murdock's New Testament from the Syriac Peshitta (1852)",
+   "strongs": false,
+   "lang": "en",
+   "file": "bible-murd.json"
   }
  ],
  "commentaries": [
@@ -646,6 +695,16 @@
    "abbr": "HBN",
    "name": "Hitchcock's Bible Names (1869)",
    "file": "dict-hitchcock.json"
+  },
+  {
+   "abbr": "ATS",
+   "name": "American Tract Society Bible Dictionary (1859)",
+   "file": "dict-ats.json"
+  },
+  {
+   "abbr": "W1828",
+   "name": "Webster's Dictionary of the English Language (1828)",
+   "file": "dict-webster1828.json"
   }
  ],
  "lexicon": "strongs.json",

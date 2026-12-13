@@ -37,6 +37,8 @@ SWORD_MODULES = {
     "Clarke": ("clarke", "Adam Clarke's Commentary on the Bible", "Clarke", "Adam Clarke", 1831, "19th century"),
     "KD": ("keil-delitzsch", "Keil & Delitzsch, Commentary on the Old Testament", "Keil-Delitzsch", "C. F. Keil & F. Delitzsch", 1866, "19th century"),
     "Barnes": ("barnes-notes", "Albert Barnes, Notes on the New Testament", "Barnes", "Albert Barnes", 1834, "19th century"),
+    "RWP": ("robertson-word-pictures", "A. T. Robertson, Word Pictures in the New Testament", "Robertson", "A. T. Robertson", 1933, "20th century"),
+    "TFG": ("fourfold-gospel", "J. W. McGarvey & P. Y. Pendleton, The Fourfold Gospel and Commentary on Acts", "Fourfold Gospel", "J. W. McGarvey & P. Y. Pendleton", 1914, "20th century"),
     "JFB": ("jfb", "Jamieson, Fausset & Brown, Commentary Critical and Explanatory on the Whole Bible", "JFB", "R. Jamieson, A. R. Fausset & D. Brown", 1871, "19th century"),
     "Geneva": ("geneva-notes", "Geneva Bible notes (1599)", "Geneva notes", "Beza, Tomson, Junius and the Geneva translators", 1599, "Reformers"),
     "Scofield": ("scofield", "Scofield Reference Notes (1917)", "Scofield", "C. I. Scofield", 1917, "20th century"),
@@ -83,6 +85,30 @@ def to_html(t, source):
         b, c, v, _ = found[0]
         return f'<a data-ref="{E.vid(b, c, max(v, 1))}">{m.group(2)}</a>'
     t = re.sub(r'<scripRef[^>]*passage="([^"]+)"[^>]*>(.*?)</scripRef>', thml_ref, t, flags=re.S)
+    # e-Sword-style references "#Joh 3:1-21|" (Fourfold Gospel)
+    def hash_ref(m):
+        found = E.bibleref.find_refs(m.group(1).replace("Joh ", "John ").replace("Ac ", "Acts "))
+        if not found:
+            return m.group(1)
+        b, c, v, _ = found[0]
+        return f'<a data-ref="{E.vid(b, c, max(v, 1))}">{m.group(1)}</a>'
+    ABBR = {"Joh": "John", "Ac": "Acts", "Ro": "Rom", "Lu": "Luke", "Mt": "Matt", "Mr": "Mark", "De": "Deut", "Ps": "Ps", "Re": "Rev", "Ga": "Gal", "Php": "Phil"}
+    def hash_refs(m):  # "#Mt 28:19 Ac 2:38 19:1-7|": several references, book carried over
+        out, book = [], None
+        for tok in re.finditer(r"((?:[1-3] ?)?[A-Z][a-z]*\.?)?\s*(\d+(?::[\d,\-–]+)?)", m.group(1)):
+            if tok.group(1):
+                book = tok.group(1)
+            if not book:
+                continue
+            label = f"{book} {tok.group(2)}" if tok.group(1) else tok.group(2)
+            found = E.bibleref.find_refs(f"{ABBR.get(book.rstrip('.'), book)} {tok.group(2)}")
+            if found:
+                b, c, v, _ = found[0]
+                out.append(f'<a data-ref="{E.vid(b, c, max(v, 1))}">{label}</a>')
+            else:
+                out.append(label)
+        return " ".join(out) or m.group(1)
+    t = re.sub(r"#([^|#<]{2,200})\|", hash_refs, t)
     # emphasis and headings
     t = re.sub(r'<hi type="(italic|emphasis)"[^>]*>(.*?)</hi>', r"<i>\2</i>", t, flags=re.S)
     t = re.sub(r'<hi type="bold"[^>]*>(.*?)</hi>', r"<b>\1</b>", t, flags=re.S)
@@ -99,7 +125,7 @@ def to_html(t, source):
 def import_module(name, counts):
     mid, title, short, author, year, era = SWORD_MODULES[name]
     path, drv, source, lic = fetch(name)
-    PD_BY_AGE = {"Geneva", "Family"}
+    PD_BY_AGE = {"Geneva", "Family", "RWP"}  # RWP: CrossWire "free non-commercial distribution" (Rust-Sword is free)
     if "Public Domain" not in lic and name not in PD_BY_AGE:
         print(f"{name}: skipped (license: {lic})")
         return None

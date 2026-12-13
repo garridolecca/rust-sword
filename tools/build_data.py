@@ -334,12 +334,19 @@ if __name__ == "__main__":
         "bibles": bibles + [b for b in [  # added by tools/build_spanish_bibles.py
             {"abbr": "RV1865", "name": "Reina-Valera (1865)", "strongs": False, "lang": "es", "file": "bible-rv1865.json"},
             {"abbr": "RV1858", "name": "Reina-Valera Nuevo Testamento (1858)", "strongs": False, "lang": "es", "file": "bible-rv1858.json"},
-            {"abbr": "BLL", "name": "Santa Biblia Libre Latinoamericana", "strongs": False, "lang": "es", "file": "bible-bll.json"}] if (OUT / b["file"]).exists()],
+            {"abbr": "BLL", "name": "Santa Biblia Libre Latinoamericana", "strongs": False, "lang": "es", "file": "bible-bll.json"}] if (OUT / b["file"]).exists()]
+            + [b for b in [  # added by tools/build_more_bibles.py
+            {"abbr": a, "name": n, "strongs": False, "lang": "en", "file": f"bible-{a.lower()}.json"} for a, n in [
+                ("RV", "Revised Version (1885)"), ("WBS", "Noah Webster's Bible (1833)"), ("JPS", "Jewish Publication Society Old Testament (1917)"),
+                ("LXXE", "Brenton's English Septuagint (1851)"), ("BBE", "Bible in Basic English (1949/1964)"),
+                ("WNT", "Weymouth New Testament (1912)"), ("MURD", "Murdock's New Testament from the Syriac Peshitta (1852)")]] if (OUT / b["file"]).exists()],
         "commentaries": commentaries,
         "dictionaries": [{"abbr": "EBD", "name": "Easton's Bible Dictionary (1897)", "file": "dict-easton.json"}] + [d for d in [
             {"abbr": "SBD", "name": "Smith's Bible Dictionary (1863)", "file": "dict-smith.json"},
             {"abbr": "ISBE", "name": "International Standard Bible Encyclopedia (1915)", "file": "dict-isbe.json"},
-            {"abbr": "HBN", "name": "Hitchcock's Bible Names (1869)", "file": "dict-hitchcock.json"}] if (OUT / d["file"]).exists()],  # tools/build_dicts.py
+            {"abbr": "HBN", "name": "Hitchcock's Bible Names (1869)", "file": "dict-hitchcock.json"},
+            {"abbr": "ATS", "name": "American Tract Society Bible Dictionary (1859)", "file": "dict-ats.json"},
+            {"abbr": "W1828", "name": "Webster's Dictionary of the English Language (1828)", "file": "dict-webster1828.json"}] if (OUT / d["file"]).exists()],  # tools/build_dicts.py
         "lexicon": "strongs.json",
         "devotional": "devotional-morneve.json",
         "hymns": "hymns.json",

@@ -737,3 +737,9 @@ ol.proofs li { margin: 2px 0; }
   background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 8px 12px; box-shadow: 0 8px 28px rgba(0,0,0,.2); font-size: 13px; max-width: calc(100vw - 32px); }
 #audio-bar small { color: var(--text-3); display: block; font-size: 11px; }
 #audio-bar audio { height: 34px; max-width: 320px; }
+
+/* full lexicon entries (Abbott-Smith, BDB) */
+.lex-full { margin: 10px 0; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; }
+.lex-full summary { cursor: pointer; font-weight: 600; font-size: calc(13px * var(--ss, 1)); }
+.lex-full-body { font-size: calc(14px * var(--ss, 1)); line-height: 1.55; max-height: 420px; overflow: auto; }
+.lex-full-body .heb { font-family: "SBL Hebrew", "Ezra SIL", serif; font-size: 1.15em; direction: rtl; unicode-bidi: isolate; }
