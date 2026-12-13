@@ -2,8 +2,11 @@
 // On Android the app runs the same WebAssembly engine as the web app, reading
 // the data bundled with its web assets; only the desktop uses the native engine.
 const isAndroid = /Android/i.test(navigator.userAgent);
-const tauri = window.__TAURI__ && !isAndroid ? window.__TAURI__ : null;
-export const platform = window.__TAURI__ ? (isAndroid ? "android" : "desktop") : "web";
+// iPadOS reports itself as a Mac; a touch screen tells them apart
+const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const isMobile = isAndroid || isIOS;
+const tauri = window.__TAURI__ && !isMobile ? window.__TAURI__ : null;
+export const platform = window.__TAURI__ ? (isAndroid ? "android" : isIOS ? "ios" : "desktop") : "web";
 
 let engine = null;
 let enginePromise = null;

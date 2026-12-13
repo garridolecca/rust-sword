@@ -1566,8 +1566,8 @@ function renderSettings(body) {
     ${platform !== "web" ? `<div class="setting"><label>Updates<small>Rust-Sword ${esc(S.info.version)}</small></label><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${platform === "desktop" ? `<label style="font-size:12.5px"><input type="checkbox" data-auto-update ${U.settings.autoUpdate !== false ? "checked" : ""}/> Install automatically</label>` : ""}<button class="btn ghost" data-check-update>Check for updates</button></span></div>` : ""}
     <div class="setting"><label>Citation style<small>Used by "Copy with citation"</small></label>${opt("citeStyle", [["simple", "Simple"], ["turabian", "Turabian footnote"]])}</div>
     <div class="setting"><label>Your data<small>Notes, highlights, bookmarks</small></label><span style="display:flex;gap:6px"><button class="btn ghost" id="export-user">Export</button><button class="btn ghost" id="import-user">Import</button></span></div>
-    <p class="muted" style="font-size:12px">${platform === "desktop" ? "Saved in your app-data folder." : platform === "android" ? "Saved on this phone. Export it to keep a backup or move it to another device." : "Saved in this browser (local storage). Export it to keep a backup or move it to the desktop app."}</p>
-    <p class="settings-foot">Rust-Sword v${esc(S.info.version)} · ${{ desktop: "Desktop", android: "Android", web: "Web" }[platform]} · <a href="#" data-drawer-open="about">About</a> · <a href="#" data-external="https://github.com/garridolecca/rust-sword/releases">What's new</a></p>`;
+    <p class="muted" style="font-size:12px">${platform === "desktop" ? "Saved in your app-data folder." : platform === "android" || platform === "ios" ? "Saved on this device. Export it to keep a backup or move it to another device." : "Saved in this browser (local storage). Export it to keep a backup or move it to the desktop app."}</p>
+    <p class="settings-foot">Rust-Sword v${esc(S.info.version)} · ${{ desktop: "Desktop", android: "Android", ios: "iPad / iPhone", web: "Web" }[platform]} · <a href="#" data-drawer-open="about">About</a> · <a href="#" data-external="https://github.com/garridolecca/rust-sword/releases">What's new</a></p>`;
 }
 
 function renderAbout(body) {
@@ -1582,7 +1582,7 @@ function renderAbout(body) {
     Narrated audio: World English Bible read by David Williams, public domain (archive.org). Slides: PptxGenJS (MIT).<br>
     Matthew Henry's Concise Commentary and Easton's Bible Dictionary from CCEL, public domain.<br>
     Cross references from OpenBible.info, CC-BY.</p>
-    <p><b>Version ${esc(S.info.version)}</b> · ${{ desktop: "desktop app", android: "Android app", web: "web app (WebAssembly)" }[platform]}<br>
+    <p><b>Version ${esc(S.info.version)}</b> · ${{ desktop: "desktop app", android: "Android app", ios: "iPad / iPhone app", web: "web app (WebAssembly)" }[platform]}<br>
     <a href="#" data-external="https://github.com/garridolecca/rust-sword/releases">What's new / all versions</a> · <a href="#" data-external="${DOWNLOAD_PAGE}">Download page</a></p></div>`;
 }
 
@@ -1628,6 +1628,7 @@ async function checkForUpdate({ manual = false } = {}) {
     if (!manual && U.settings.skipVersion === latest) return;
     showUpdateBar(latest, current, () => {
       if (platform === "android") { toast("Downloading the update… When it finishes, tap it and choose Install."); return openExternal(ANDROID_APK); }
+      if (platform === "ios") { toast("A new version is out. Install the new Rust-Sword-iPad.ipa from the release page with Sideloadly; your notes stay."); return openExternal("https://github.com/garridolecca/rust-sword/releases/latest"); }
       openExternal(`${DOWNLOAD_PAGE}#${/Mac/.test(navigator.userAgent) ? "mac" : "windows"}`);
     });
   } catch (e) {
@@ -3697,7 +3698,7 @@ async function renderLive(body) {
 }
 
 async function boot() {
-  $("#status-platform").textContent = { desktop: "Desktop", android: "Android", web: "Web · WebAssembly" }[platform];
+  $("#status-platform").textContent = { desktop: "Desktop", android: "Android", ios: "iPad", web: "Web · WebAssembly" }[platform];
   if (platform !== "web") $("#get-app")?.remove();
   document.documentElement.classList.add(`platform-${platform}`);
   // installed web app (iPad / iPhone home screen): offline support
@@ -3719,7 +3720,7 @@ async function boot() {
     if (U.settings.lang === "es" && !U.last?.bibles && S.info.bibles.some((b) => b.abbr === "RV1909")) S.bibles = ["RV1909"];
     if ((U.modules || []).length) { await registerModules(); loadCatalog(); /* picks up module updates */ }
     const ver = `v${S.info.version}`;
-    $("#status-platform").textContent = `${{ desktop: "Desktop", android: "Android", web: "Web · WebAssembly" }[platform]} · ${ver}`;
+    $("#status-platform").textContent = `${{ desktop: "Desktop", android: "Android", ios: "iPad", web: "Web · WebAssembly" }[platform]} · ${ver}`;
     $(".brand").title = `Rust-Sword ${ver}`;
     $(".brand").insertAdjacentHTML("beforeend", `<small class="brand-ver">${ver}</small>`);
     setTimeout(checkForUpdate, 4000);
