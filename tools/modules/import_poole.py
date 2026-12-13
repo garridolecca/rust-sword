@@ -82,7 +82,7 @@ def clean(fragment):
     return "".join(out)
 
 
-REF = re.compile(r"\b(?:[1-3] ?)?[A-Z][a-z]{1,3} \d+:\d+(?:-\d+)?")
+REF = re.compile(r"\b(?:[1-3] ?)?[A-Z][a-z]{1,6} \d+:\d+(?:-\d+)?")
 
 
 def linkref(s):
