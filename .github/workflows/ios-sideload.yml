@@ -47,9 +47,16 @@ jobs:
           python3 - "$PBX" <<'PY'
           import re, sys
           p = sys.argv[1]; s = open(p).read()
-          s2, n = re.subn(r'shellScript = "[^"\n]*xcode-script[^"\n]*";', 'shellScript = "true";', s)
+          lines = s.split("\n")
+          n = 0
+          for i, line in enumerate(lines):
+              if "shellScript" in line and "xcode-script" in line:
+                  lines[i] = line[:line.index("shellScript")] + 'shellScript = "true";'
+                  n += 1
           print("script phases replaced:", n)
-          open(p, "w").write(s2)
+          if not n:
+              sys.exit("could not find the Tauri build phase")
+          open(p, "w").write("\n".join(lines))
           PY
       - name: Build without code signing
         run: |
