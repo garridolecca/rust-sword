@@ -29,6 +29,37 @@ JOBS = {
     "gill-exposition": ("module", "John Gill: Exposición de toda la Biblia", "Gill (ES)"),
 }
 
+# creeds & confessions (rust-sword-modules/confessions/<id>.json): id -> Spanish title
+CONFESSIONS = {
+    "westminster_confession_of_faith": "Confesión de Fe de Westminster (1647)",
+    "westminster_shorter_catechism": "Catecismo Menor de Westminster (1647)",
+    "westminster_larger_catechism": "Catecismo Mayor de Westminster (1647)",
+    "london_baptist_1689": "Confesión Bautista de Fe de Londres (1689)",
+    "heidelberg_catechism": "Catecismo de Heidelberg (1563)",
+    "belgic_confession_of_faith": "Confesión Belga (1561)",
+    "canons_of_dort": "Cánones de Dort (1619)",
+    "apostles_creed": "Credo de los Apóstoles",
+    "nicene_creed": "Credo Niceno",
+    "athanasian_creed": "Credo de Atanasio",
+    "chalcedonian_definition": "Definición de Calcedonia (451)",
+}
+CONF_DIR = ROOT.parent / "rust-sword-modules" / "confessions"
+
+
+def conf_paragraphs(h):
+    h = re.sub(r'<ol class="proofs">.*$', "", h, flags=re.S)
+    h = re.sub(r"<sup[^>]*>.*?</sup>", "", h)
+    return paragraphs(h)
+
+
+def conf_units(cid):
+    d = json.loads((CONF_DIR / f"{cid}.json").read_text(encoding="utf-8"))
+    for i, u in enumerate(d["units"]):
+        for j, p in enumerate(conf_paragraphs(u["html"])):
+            for k, piece in enumerate(chunks(p)):
+                yield f"{i}|{j}|{k}", piece
+
+
 PROMPT = """Translate this passage from a classic English Bible commentary into faithful, natural Spanish for \
 Spanish-speaking pastors and Bible students (neutral Latin American Spanish, evangelical vocabulary: "gracia", \
 "pecador", "Evangelio", "Señor"). Keep the author's meaning, tone and argument. Write Bible book names in Spanish \
@@ -82,6 +113,9 @@ def chunks(text, limit=2400):
 
 def units(mid):
     """(key, english) for every piece to translate."""
+    if mid in CONFESSIONS:
+        yield from conf_units(mid)
+        return
     for start, end, h, _ in sections(mid):
         for i, p in enumerate(paragraphs(h)):
             for j, piece in enumerate(chunks(p)):
@@ -115,7 +149,43 @@ def translate(ids):
         print(f"{mid}: done", flush=True)
 
 
+def build_confession(cid):
+    f = CACHE / f"{cid}.jsonl"
+    if not f.exists():
+        print(f"{cid}: no translation yet"); return
+    es = {}
+    for l in open(f, encoding="utf-8"):
+        o = json.loads(l); es[o["k"]] = o["es"]
+    d = json.loads((CONF_DIR / f"{cid}.json").read_text(encoding="utf-8"))
+    missing = 0
+    for i, u in enumerate(d["units"]):
+        paras = []
+        for j, p in enumerate(conf_paragraphs(u["html"])):
+            pieces = [es.get(f"{i}|{j}|{k}") for k in range(len(chunks(p)))]
+            if None in pieces:
+                missing += 1
+            paras.append(" ".join(x or "" for x in pieces).strip())
+        proofs = re.search(r'<ol class="proofs">.*$', u["html"], re.S)
+        body = "".join(f"<p>{html.escape(p)}</p>" for p in paras if p)
+        if d.get("kind") in ("Catechism", "HenrysCatechism") and len(paras) >= 2:
+            body = f'<p class="q"><b>P. {html.escape(paras[0].removeprefix("P. ").removeprefix("Q. "))}</b></p>' + "".join(f"<p>{html.escape(p)}</p>" for p in paras[1:])
+        u["html"] = body + (proofs.group(0) if proofs else "")
+    d.update({"id": f"{cid}-es", "title": CONFESSIONS[cid], "lang": "es", "of": cid,
+              "source": "Traducción automática (Qwen3-4B, GPU local) del texto inglés de dominio público; puede contener errores."})
+    (CONF_DIR / f"{cid}-es.json").write_text(json.dumps(d, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    ix = json.loads((CONF_DIR / "index.json").read_text(encoding="utf-8"))
+    ix["docs"] = [x for x in ix["docs"] if x["id"] != d["id"]] + [{"id": d["id"], "title": d["title"], "year": d.get("year"), "kind": d.get("kind"), "authors": d.get("authors"), "units": len(d["units"]), "lang": "es", "of": cid}]
+    ix["v"] = int(time.time())
+    (CONF_DIR / "index.json").write_text(json.dumps(ix, ensure_ascii=False), encoding="utf-8")
+    print(f"{cid}-es: {len(d['units'])} units, {missing} paragraphs incomplete")
+
+
 def build(ids):
+    for cid in [i for i in ids if i in CONFESSIONS]:
+        build_confession(cid)
+    ids = [i for i in ids if i not in CONFESSIONS]
+    if not ids:
+        return
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import export_modules as E
     reg_path = E.OUT / "registry.json"
@@ -152,4 +222,6 @@ def build(ids):
 
 if __name__ == "__main__":
     cmd, ids = sys.argv[1], sys.argv[2:] or list(JOBS)
+    if ids == ["confessions"]:
+        ids = list(CONFESSIONS)
     translate(ids) if cmd == "translate" else build(ids)

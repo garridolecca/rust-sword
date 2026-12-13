@@ -331,7 +331,10 @@ if __name__ == "__main__":
     books = [{"id": i + 1, "osis": o, "usfm": u, "name": n} for i, (u, o, n) in enumerate(BOOKS)]
     write("manifest.json", {
         "books": books,
-        "bibles": bibles,
+        "bibles": bibles + [b for b in [  # added by tools/build_spanish_bibles.py
+            {"abbr": "RV1865", "name": "Reina-Valera (1865)", "strongs": False, "lang": "es", "file": "bible-rv1865.json"},
+            {"abbr": "RV1858", "name": "Reina-Valera Nuevo Testamento (1858)", "strongs": False, "lang": "es", "file": "bible-rv1858.json"},
+            {"abbr": "BLL", "name": "Santa Biblia Libre Latinoamericana", "strongs": False, "lang": "es", "file": "bible-bll.json"}] if (OUT / b["file"]).exists()],
         "commentaries": commentaries,
         "dictionaries": [{"abbr": "EBD", "name": "Easton's Bible Dictionary (1897)", "file": "dict-easton.json"}] + [d for d in [
             {"abbr": "SBD", "name": "Smith's Bible Dictionary (1863)", "file": "dict-smith.json"},

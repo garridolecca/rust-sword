@@ -1575,6 +1575,7 @@ function renderAbout(body) {
     <p><b>Rust-Sword</b> is a free, open-source Bible study app written in Rust. The same engine runs natively on the desktop (Tauri) and in the browser (WebAssembly).</p>
     <p><b>Keyboard</b><br>Ctrl K: go to a passage · Ctrl Shift F: search · Alt ←/→: back/forward · [ and ]: previous/next chapter · ↑/↓: previous/next verse</p>
     <p><b>Texts &amp; data</b><br>KJV (1769, with Strong's numbering), ASV (1901) and WEB from eBible.org, public domain.<br>
+    Spanish: Reina-Valera 1909, Biblia en Español Sencillo, Biblia Libre para el Mundo and Biblia Libre Latinoamericana (eBible.org); Reina-Valera 1865 and the 1858 New Testament (CrossWire SWORD), all public domain.<br>
     Strong's Hebrew &amp; Greek dictionaries, Open Scriptures JSON, CC-BY-SA.<br>
     Interlinear: Open Scriptures Hebrew Bible (WLC, lemmas and morphology), CC BY 4.0; Robinson-Pierpont Byzantine Textform 2018, public domain.<br>
     Dictionaries: Easton (1897), Smith (1863), ISBE (1915), Hitchcock (1869), public domain, from CrossWire SWORD modules.<br>
@@ -3501,13 +3502,16 @@ async function confessionsFor(id) {
   if (!ix?.books?.includes(bookOf(id))) return [];
   const v = (await dataFile("confessions", `v-${pad2(bookOf(id))}.json.gz`))[id] || [];
   const out = [];
-  for (const [doc, i] of v) {
+  for (const [doc0, i] of v) {
+    const doc = confDoc(ix, doc0);
     const d = await dataFile("confessions", `${doc}.json`).catch(() => null);
     const u = d?.units[i];
     if (u) { const t = confText(u.html); out.push({ doc, i, title: d.title, label: u.label, snip: t.length > 180 ? t.slice(0, t.lastIndexOf(" ", 180)) + "…" : t }); }
   }
   return out;
 }
+// the Spanish (machine-translated) version of a document, when the interface is in Spanish and one exists
+const confDoc = (ix, id) => (getLang() === "es" && ix?.docs?.some((d) => d.id === `${id}-es`) ? `${id}-es` : id);
 async function renderConfessions(body) {
   const ix = await dataIndex("confessions");
   if (!ix) { body.innerHTML = '<p class="muted">The creeds and confessions need an internet connection the first time.</p>'; return; }
@@ -3518,10 +3522,10 @@ async function renderConfessions(body) {
     return;
   }
   if (CONF.doc) {
-    const d = await dataFile("confessions", `${CONF.doc}.json`);
+    const d = await dataFile("confessions", `${confDoc(ix, CONF.doc.replace(/-es$/, ""))}.json`);
     let lastTitle = "";
     body.innerHTML = `<button class="link-btn" data-conf-back>← All documents</button>
-      <h3 class="conf-title">${esc(d.title)}</h3><p class="muted" style="font-size:12px">${esc([d.year, (d.authors || []).join(", ")].filter(Boolean).join(" · "))}</p>
+      <h3 class="conf-title">${esc(d.title)}</h3><p class="muted" style="font-size:12px">${esc([d.year, (d.authors || []).join(", ")].filter(Boolean).join(" · "))}</p>${d.lang === "es" ? `<p class="muted" style="font-size:12px">Traducción automática del texto inglés; puede contener errores.</p>` : ""}
       <div class="conf-doc">${d.units.map((u, i) => {
         const head = u.title && u.title !== lastTitle ? `<h4 class="conf-ch">${esc(u.label.split(".")[0] && /^\d/.test(u.label) && d.kind === "Confession" ? `Chapter ${u.label.split(".")[0]}. ` : "")}${esc(u.title)}</h4>` : "";
         lastTitle = u.title || lastTitle;
@@ -3532,7 +3536,12 @@ async function renderConfessions(body) {
   }
   const groups = { Creed: "Ancient creeds", Confession: "Confessions", Canon: "Confessions & articles", Catechism: "Catechisms", HenrysCatechism: "Catechisms explained" };
   const by = {};
-  for (const d of ix.docs) (by[groups[d.kind] || "Other"] ||= []).push(d);
+  const es = getLang() === "es";
+  const hasEs = new Set(ix.docs.filter((d) => d.lang === "es").map((d) => d.of));
+  for (const d of ix.docs) {
+    if (es ? hasEs.has(d.id) : d.lang === "es") continue; // one version of each document per language
+    (by[groups[d.kind] || "Other"] ||= []).push(d);
+  }
   body.innerHTML = `<p class="muted" style="font-size:12.5px">Historic creeds, confessions and catechisms. Proof texts open the verse; every verse's study page shows which articles cite it.</p>` +
     Object.entries(by).map(([g, ds]) => `<div class="res-type">${esc(g)}</div>${ds.map((d) => `<button class="xref" data-conf-open="${esc(d.id)}"><b>${esc(d.title)}</b><span>${esc([d.year, (d.authors || []).join(", "), `${d.units} ${d.kind === "Catechism" || d.kind === "HenrysCatechism" ? "questions" : "articles"}`].filter(Boolean).join(" · "))}</span></button>`).join("")}`).join("");
 }
