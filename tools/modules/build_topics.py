@@ -46,16 +46,54 @@ def verse_ids(t):
             if c: out.append(E.vid(b, c, max(v, 1)))
     return out
 
+# Torrey abbreviations the reference finder does not know
+TORREY_ABBR = {"Lu": 42, "Joh": 43, "Mr": 41, "So": 22, "Ec": 21}
+
+
+def scrip_refs(body):
+    """ThML <scripRef> text with carried book/chapter ("Joh 10:7,9; 14:6; Ro 5:2") -> [(text, verse id)]."""
+    out, book, ch = [], 0, 0
+    for seg in re.split(r"(;\s*)", body):
+        if re.fullmatch(r";\s*", seg) or not seg.strip():
+            out.append((seg, 0)); continue
+        m = re.match(r"\s*((?:[1-3]\s?)?[A-Za-z][A-Za-z.]*)?\s*(\d+)(?::(\d+))?", seg)
+        if m and m.group(1):
+            name = m.group(1).rstrip(".")
+            b = E.bibleref._book(name)
+            book = b[0] if b else TORREY_ABBR.get(name, 0)
+        if not m or not book:
+            out.append((seg, 0)); continue
+        if m.group(3):
+            ch, v = int(m.group(2)), int(m.group(3))
+        elif m.group(1):  # "Jude 3", "Ob 1" (one-chapter books) or a whole chapter
+            ch, v = (1, int(m.group(2))) if book in (31, 57, 63, 64, 65) else (int(m.group(2)), 1)
+        elif ch:  # "; 14" after a chapter: another verse of it is unusual, read as a chapter
+            ch, v = int(m.group(2)), 1
+        else:
+            out.append((seg, 0)); continue
+        out.append((seg, E.vid(book, ch, v)))
+    return out
+
+
 def main():
     index, letters, verses = [], defaultdict(dict), defaultdict(lambda: defaultdict(list))
     for src, path, z in SOURCES:
-        for key, text in R.ld_entries(RAW / path, compressed=z):
+        # Torrey is plain RawLD (16-bit entry sizes); reading it as RawLD4 ran every topic on to the end of the book
+        for key, text in R.ld_entries(RAW / path, compressed=z, rawld4=False):
             name = key.strip().title() if key.isupper() else key.strip()
             if not name or not text.strip():
                 continue
             # keep ul/li/br through to_html: protect them first
             t = re.sub(r"</?entryFree[^>]*>|</?def>", "", text)
             t = re.sub(r"<lb\s*/>\s*→?\s*", "[[BR]]", t)
+            # Torrey (ThML): <br />, and <scripRef> lists with carried book/chapter
+            t = re.sub(r"<br\s*/?>", "[[BR]]", t)
+            tagged = []
+            def scrip(m):
+                parts = scrip_refs(m.group(1))
+                tagged.extend(v for _, v in parts if v)
+                return "".join(f"[[A{v}]]{x}[[/A]]" if v else x for x, v in parts)
+            t = re.sub(r"<scripRef[^>]*>(.*?)</scripRef>", scrip, t, flags=re.S)
             t = t.replace("<list>", "[[UL]]").replace("</list>", "[[/UL]]").replace("<item>", "[[LI]]").replace("</item>", "[[/LI]]")
             def ref(m):
                 v = IS.osis_vid(m.group(1).split("-")[0].split(" ")[0])
@@ -69,7 +107,7 @@ def main():
             letter = (re.sub(r"[^A-Za-z]", "", name)[:2] or "_").upper().ljust(2, "_")
             letters[letter][f"{name}|{src}"] = h
             index.append([name, src, letter])
-            for v in dict.fromkeys(verse_ids(text)):
+            for v in dict.fromkeys(verse_ids(text) + tagged):
                 lst = verses[v // 1_000_000][str(v)]
                 if name not in lst: lst.append(name)
     OUT.mkdir(parents=True, exist_ok=True)

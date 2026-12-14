@@ -2908,7 +2908,7 @@ async function topicsFor(id) {
 const TOPIC_SRC = { Nave: "Nave's Topical Bible (1896)", Torrey: "Torrey's New Topical Textbook (1897)" };
 async function renderTopics(stale) {
   const head = $("#study-head"), body = $("#study-body");
-  head.innerHTML = `<input class="field" id="topic-q" placeholder="Search 5,400 topics: faith, prayer, Abraham, temptation…" value="${esc(S.topicQ || "")}" />`;
+  head.innerHTML = `<input class="field" id="topic-q" placeholder="Search 5,900 topics: faith, prayer, Abraham, temptation…" value="${esc(S.topicQ || "")}" />`;
   body.innerHTML = '<p class="muted">Loading topics…</p>';
   const ix = await dataIndex("topics");
   if (stale()) return;
