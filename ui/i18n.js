@@ -173,6 +173,43 @@ const ES_PATTERNS = [
   [/^Browse (commentaries|works)$/, (m, k) => `Explorar ${k === "works" ? "obras" : "comentarios"}`],
 ];
 
+
+// ---- My Bibles, reverse interlinear, search, plans, sermon research, offline chooser (v0.9.1)
+Object.assign(ES, {
+  "＋ Import a Bible": "＋ Importar una Biblia",
+  "e-Sword .bbli or unprotected .bblx, MySword, MyBible, USFM, OSIS, Zefania XML or text. Kept only on this device.": "e-Sword .bbli o .bblx sin protección, MySword, MyBible, USFM, OSIS, Zefania XML o texto. Se guarda solo en este dispositivo.",
+  "Kept only in this browser on this device: it is not uploaded or synced.": "Se guarda solo en este navegador, en este dispositivo: no se sube ni se sincroniza.",
+  "Kept only in this app on this device: it is not uploaded or synced.": "Se guarda solo en esta aplicación, en este dispositivo: no se sube ni se sincroniza.",
+  "Name": "Nombre", "Abbreviation": "Abreviatura", "Add to my Bibles": "Añadir a mis Biblias", "Cancel": "Cancelar",
+  "Reverse interlinear (original under each word, KJV)": "Interlineal inverso (original bajo cada palabra, KJV)",
+  "Reverse interlinear: original word under each English word (KJV)": "Interlineal inverso: palabra original bajo cada palabra (KJV)",
+  "Words near each other": "Palabras cercanas entre sí", "In books & dictionaries": "En libros y diccionarios",
+  "Words, \"a phrase\", believ*, -exclude, faith works /3, or G2316": "Palabras, \"una frase\", cre*, -excluir, fe obras /3, o G2316",
+  "Chronological Bible in a year": "La Biblia en orden cronológico en un año",
+  "Old and New Testament together (a year)": "Antiguo y Nuevo Testamento juntos (un año)",
+  "Old Testament in a year": "El Antiguo Testamento en un año",
+  "Psalms and wisdom books in 60 days": "Salmos y libros sapienciales en 60 días",
+  "Paul's letters in 30 days": "Las cartas de Pablo en 30 días",
+  "✓ On track": "✓ Al día",
+  "＋ Research this verse": "＋ Investigar este versículo",
+  "The verse, key words, cross references, commentators and illustrations": "El versículo, palabras clave, referencias cruzadas, comentaristas e ilustraciones",
+  "Research this verse into my sermon (key words, cross references, commentators, illustrations)": "Investigar este versículo para mi sermón (palabras clave, referencias, comentaristas, ilustraciones)",
+  "⬇ Download for offline use…": "⬇ Descargar para usar sin internet…",
+  "In books": "En libros",
+});
+ES_PATTERNS.push(
+  [/^([\d.,]+) verses in (\d+) books( · with Strong's numbers)?$/, (m, a, b, s) => `${a} versículos en ${b} libros${s ? " · con números Strong" : ""}`],
+  [/^(.*) · yours, on this device only$/, "$1 · tuya, solo en este dispositivo"], [/^yours, on this device only$/, "tuya, solo en este dispositivo"],
+  [/^(.*) · open · yours, on this device only$/, "$1 · abierta · tuya, solo en este dispositivo"],
+  [/^Reading (.+)…$/, "Leyendo $1…"], [/^Could not import: (.+)$/, "No se pudo importar: $1"],
+  [/^(.+) added to your Bibles \(this device only\)\.$/, "$1 se añadió a tus Biblias (solo en este dispositivo)."],
+  [/^Removed (.+) from this device\.$/, "Se quitó $1 de este dispositivo."],
+  [/^Sample: (.*)$/s, "Muestra: $1"],
+  [/^🔥 (\d+) days? in a row$/, "🔥 $1 días seguidos"],
+  [/^(\d+) days? behind: catch up$/, "$1 días de atraso: ponerse al día"],
+  [/^about (\d+(?:\.\d+)?) MB$/, "unos $1 MB"],
+);
+
 let lang = "en";
 let observer = null;
 const originals = new WeakMap(); // node -> original English text

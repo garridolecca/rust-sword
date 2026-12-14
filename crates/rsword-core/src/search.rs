@@ -11,8 +11,10 @@ use serde_json::{json, Value};
 pub struct SearchOptions {
     pub bible: String,
     pub query: String,
-    /// "all" (every word), "any", "phrase", "strongs"
+    /// "all" (every word), "any", "phrase", "strongs", "near" (every word within `near` words of each other)
     pub mode: String,
+    /// window for "near" (default 5 words); also written in the query as "/n" ("faith works /3")
+    pub near: usize,
     /// "all", "ot", "nt", "book:<n>"
     pub scope: String,
     pub limit: usize,
@@ -71,7 +73,22 @@ pub fn run(b: &Bible, o: &SearchOptions) -> Result<Value, String> {
     let limit = if o.limit == 0 { 500 } else { o.limit.min(5000) };
 
     let phrase = q.trim_matches('"').split_whitespace().collect::<Vec<_>>().join(" ");
-    let terms: Vec<Term> = words(&q).map(Term::parse).collect();
+    // "-word" excludes verses containing it; "/n" sets the "near" window
+    let mut window = if o.near == 0 { 5 } else { o.near };
+    let mut terms: Vec<Term> = Vec::new();
+    let mut excluded: Vec<Term> = Vec::new();
+    for tok in q.split_whitespace() {
+        if let Some(n) = tok.strip_prefix('/').and_then(|n| n.parse::<usize>().ok()) {
+            window = n.clamp(1, 50);
+        } else if let Some(x) = tok.strip_prefix('-').filter(|x| !x.is_empty()) {
+            excluded.extend(words(x).map(Term::parse));
+        } else {
+            terms.extend(words(tok).map(Term::parse));
+        }
+    }
+    if terms.is_empty() && mode != "strongs" && mode != "phrase" {
+        return Err("empty query".into());
+    }
     let strong = q.to_uppercase().trim_start_matches(['H', 'G']).trim_start_matches('0').to_string();
     let strong = format!("{}{}", q.chars().next().unwrap_or('G').to_ascii_uppercase(), strong);
 
@@ -88,8 +105,9 @@ pub fn run(b: &Bible, o: &SearchOptions) -> Result<Value, String> {
             "phrase" => contains_phrase(text, &phrase),
             "strongs" => markup::strongs(raw).iter().any(|s| *s == strong),
             "any" => words(text).any(|w| terms.iter().any(|t| t.matches_word(w))),
+            "near" => near(text, &terms, window),
             _ => terms.iter().all(|t| words(text).any(|w| t.matches_word(w))),
-        };
+        } && !excluded.iter().any(|t| words(text).any(|w| t.matches_word(w)));
         if ok {
             total += 1;
             per_book[bk as usize - 1] += 1;
@@ -101,7 +119,7 @@ pub fn run(b: &Bible, o: &SearchOptions) -> Result<Value, String> {
     let highlight: Vec<String> = match mode {
         "phrase" => vec![phrase.clone()],
         "strongs" => vec![],
-        _ => words(&q).map(String::from).collect(),
+        _ => q.split_whitespace().filter(|t| !t.starts_with('-') && !t.starts_with('/')).flat_map(|t| words(t).map(String::from).collect::<Vec<_>>()).collect(),
     };
     Ok(json!({
         "mode": mode,
@@ -111,6 +129,15 @@ pub fn run(b: &Bible, o: &SearchOptions) -> Result<Value, String> {
         "highlight": highlight,
         "strong": if mode == "strongs" { Some(strong) } else { None },
     }))
+}
+
+/// Every term occurs within `window` words of an occurrence of the first term.
+fn near(text: &str, terms: &[Term], window: usize) -> bool {
+    let ws: Vec<&str> = words(text).collect();
+    let pos = |t: &Term| ws.iter().enumerate().filter(|(_, w)| t.matches_word(w)).map(|(i, _)| i).collect::<Vec<_>>();
+    let Some((first, rest)) = terms.split_first() else { return false };
+    let others: Vec<Vec<usize>> = rest.iter().map(pos).collect();
+    pos(first).into_iter().any(|p| others.iter().all(|o| o.iter().any(|&q| q.abs_diff(p) <= window)))
 }
 
 fn is_strongs(q: &str) -> bool {

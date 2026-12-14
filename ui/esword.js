@@ -1,10 +1,10 @@
 // Import e-Sword files (SQLite): commentaries (.cmti / .cmtx) and personal notes
 // (.notx, or a user "my commentary" .cmtx). Text is stored as RTF; it is turned
-// into the app's small HTML subset. Bibles and dictionaries are not imported yet.
+// into the app's small HTML subset. Bibles are imported by userbibles.js.
 const SQLJS = "https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/";
 let sqlPromise = null;
 
-function loadSql() {
+export function loadSql() {
   sqlPromise ||= new Promise((res, rej) => {
     if (window.initSqlJs) return res(window.initSqlJs({ locateFile: (f) => SQLJS + f }));
     const sc = document.createElement("script");
@@ -77,7 +77,7 @@ export async function readEsword(file) {
       const d = rows(db, "SELECT * FROM Details LIMIT 1")[0] || {};
       title = d.title || d.description || title; abbr = d.abbreviation || "";
     }
-    if (tables.includes("bible")) throw new Error("This is an e-Sword Bible. Bibles can't be imported yet; commentaries and notes can.");
+    if (tables.includes("bible")) throw new Error("This is a Bible: use “Import a Bible” instead.");
     const sections = [];
     if (tables.includes("verses") && cols(db, "verses").includes("versebegin")) {
       for (const r of rows(db, "SELECT * FROM Verses")) sections.push([vid(r.book, r.chapterbegin, r.versebegin), vid(r.book, r.chapterend || r.chapterbegin, r.verseend || r.versebegin), rtfToHtml(r.comments)]);

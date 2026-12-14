@@ -705,6 +705,12 @@
    "abbr": "W1828",
    "name": "Webster's Dictionary of the English Language (1828)",
    "file": "dict-webster1828.json"
+  },
+  {
+   "abbr": "EBD-ES",
+   "name": "Diccionario bíblico de Easton (1897, traducción automática)",
+   "file": "dict-easton-es.json",
+   "lang": "es"
   }
  ],
  "lexicon": "strongs.json",

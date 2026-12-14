@@ -346,7 +346,9 @@ if __name__ == "__main__":
             {"abbr": "ISBE", "name": "International Standard Bible Encyclopedia (1915)", "file": "dict-isbe.json"},
             {"abbr": "HBN", "name": "Hitchcock's Bible Names (1869)", "file": "dict-hitchcock.json"},
             {"abbr": "ATS", "name": "American Tract Society Bible Dictionary (1859)", "file": "dict-ats.json"},
-            {"abbr": "W1828", "name": "Webster's Dictionary of the English Language (1828)", "file": "dict-webster1828.json"}] if (OUT / d["file"]).exists()],  # tools/build_dicts.py
+            {"abbr": "W1828", "name": "Webster's Dictionary of the English Language (1828)", "file": "dict-webster1828.json"},
+            # tools/modules/translate_library_es.py
+            {"abbr": "EBD-ES", "name": "Diccionario bíblico de Easton (1897, traducción automática)", "file": "dict-easton-es.json", "lang": "es"}] if (OUT / d["file"]).exists()],  # tools/build_dicts.py
         "lexicon": "strongs.json",
         "devotional": "devotional-morneve.json",
         "hymns": "hymns.json",

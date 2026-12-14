@@ -21,7 +21,7 @@ pub use search::SearchOptions;
 
 // ------------------------------------------------------------------ data model
 
-#[derive(Deserialize, Serialize, Clone)]
+#[derive(Deserialize, Serialize, Clone, Default)]
 pub struct ResourceMeta {
     pub abbr: String,
     pub name: String,
@@ -100,11 +100,15 @@ pub struct Bible {
 impl Bible {
     fn from_json(text: &str) -> Result<Self, String> {
         let f: BibleFile = serde_json::from_str(text).map_err(|e| e.to_string())?;
-        let mut verses = f.verses;
+        Ok(Self::from_verses(f.abbr, f.verses))
+    }
+    /// A Bible from (verse id, text) pairs, e.g. one the user imported.
+    pub fn from_verses(abbr: String, verses: Vec<(u32, String)>) -> Self {
+        let mut verses = verses;
         verses.sort_by_key(|v| v.0);
         let plain_lc = verses.iter().map(|(_, t)| markup::plain(t).to_lowercase()).collect();
         let index = verses.iter().enumerate().map(|(i, v)| (v.0, i)).collect();
-        Ok(Bible { abbr: f.abbr, verses, plain_lc, index })
+        Bible { abbr, verses, plain_lc, index }
     }
     pub fn get(&self, id: u32) -> Option<&str> {
         self.index.get(&id).map(|&i| self.verses[i].1.as_str())
@@ -312,6 +316,46 @@ impl Library {
             self.commentaries.retain(|(abbr, _), _| keep.contains(abbr) || builtin.contains(abbr));
             self.modules = list.into_iter().map(|mut m| { m.base.get_or_insert_with(|| "installed".into()); m }).collect();
             return json!({ "ok": self.modules.len() });
+        }
+        if cmd == "bible_add" || cmd == "bible_remove" {
+            // a Bible the user imported on this device (kept by the front end, never uploaded)
+            if self.manifest.is_none() && !self.fetch(&Need("manifest.json".into())) {
+                return json!({ "need": "manifest.json" });
+            }
+            let abbr = args.get("abbr").and_then(Value::as_str).unwrap_or("").trim().to_string();
+            if abbr.is_empty() {
+                return json!({ "error": "missing abbr" });
+            }
+            let m = self.manifest.as_mut().expect("manifest loaded");
+            if m.bibles.iter().any(|b| b.abbr == abbr && b.base.as_deref() != Some("user")) {
+                return json!({ "error": format!("{abbr} is already a built-in Bible; choose another abbreviation") });
+            }
+            m.bibles.retain(|b| b.abbr != abbr);
+            self.bibles.remove(&abbr);
+            if cmd == "bible_remove" {
+                return json!({ "ok": true });
+            }
+            let verses: Vec<(u32, String)> = match args.get("verses").map(|v| serde_json::from_value(v.clone())) {
+                Some(Ok(v)) => v,
+                _ => return json!({ "error": "verses must be [[id, text], ...]" }),
+            };
+            let verses: Vec<(u32, String)> = verses.into_iter().filter(|(id, _)| (1..=66).contains(&book_of(*id))).collect();
+            if verses.is_empty() {
+                return json!({ "error": "no verses" });
+            }
+            let count = verses.len();
+            let s = |k: &str| args.get(k).and_then(Value::as_str).map(str::to_string);
+            m.bibles.push(ResourceMeta {
+                abbr: abbr.clone(),
+                name: s("name").unwrap_or_else(|| abbr.clone()),
+                file: format!("user:{abbr}"),
+                lang: s("lang"),
+                strongs: args.get("strongs").and_then(Value::as_bool).unwrap_or(false),
+                base: Some("user".into()),
+                ..Default::default()
+            });
+            self.bibles.insert(abbr.clone(), Bible::from_verses(abbr, verses));
+            return json!({ "ok": count });
         }
         // a coverage check may need one file per installed module
         for _ in 0..256 {
@@ -701,11 +745,39 @@ impl Library {
                     d.entries.iter().map(|e| &e.0).filter(|t| t.to_lowercase().starts_with(&q)).take(200).collect();
                 json!(starts)
             }
+            "dictionary_search" => {
+                // full text: entries of one dictionary whose text has every query word (title matches first)
+                let d = self.dictionary(&s("abbr"))?;
+                let q = s("q").to_lowercase();
+                let terms: Vec<&str> = q.split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() > 1).collect();
+                if terms.is_empty() {
+                    return Ok(Ok(json!({ "total": 0, "items": [] })));
+                }
+                let limit = match n("limit") { 0 => 30, x => x as usize };
+                let mut hits: Vec<(u8, usize, String)> = Vec::new();
+                for (i, (term, html)) in d.entries.iter().enumerate() {
+                    let plain = markup::strip_html(html).to_lowercase();
+                    let tl = term.to_lowercase();
+                    if !terms.iter().all(|w| plain.contains(w) || tl.contains(w)) {
+                        continue;
+                    }
+                    let rank = if tl == q { 0 } else if terms.iter().all(|w| tl.contains(w)) { 1 } else { 2 };
+                    let at = terms.iter().filter_map(|w| plain.find(w)).min().unwrap_or(0);
+                    let from = plain[..at].char_indices().rev().nth(60).map(|(k, _)| k).unwrap_or(0);
+                    let snippet: String = plain[from..].chars().take(200).collect();
+                    hits.push((rank, i, snippet));
+                }
+                hits.sort_by_key(|h| (h.0, h.1));
+                let total = hits.len();
+                let items: Vec<Value> = hits.into_iter().take(limit).map(|(_, i, sn)| json!({ "term": d.entries[i].0, "snippet": sn })).collect();
+                json!({ "total": total, "items": items })
+            }
             "dictionary_for_chapter" => {
                 // terms from the dictionary that occur as words in the current chapter
                 let (book, ch) = (n("book"), n("chapter"));
                 let words: std::collections::HashSet<String> = {
-                    let b = self.any_bible()?;
+                    // the open Bible (a Spanish dictionary needs the Spanish text's words)
+                    let b = if s("bible").is_empty() { self.any_bible()? } else { self.bible(&s("bible"))? };
                     b.chapter(book, ch)
                         .iter()
                         .flat_map(|(_, t)| {
@@ -802,6 +874,8 @@ mod tests {
         assert!(x["ok"]["items"].as_array().unwrap().len() > 5);
         let c = l.rpc("commentary", &json!({ "abbr": "MHCC", "book": 1, "chapter": 1, "verse": 3 }));
         assert!(c["ok"]["items"].as_array().unwrap().iter().any(|i| i["focus"] == true));
+        let ds = l.rpc("dictionary_search", &json!({ "abbr": "EBD", "q": "father of the faithful" }));
+        assert!(ds["ok"]["total"].as_u64().unwrap() >= 1, "{ds}");
         let d = l.rpc("dictionary", &json!({ "abbr": "EBD", "term": "Abraham" }));
         assert!(d["ok"]["html"].as_str().unwrap().len() > 100);
         let s = l.rpc("search", &json!({ "bible": "KJV", "query": "faith hope charity", "mode": "all" }));
@@ -810,6 +884,29 @@ mod tests {
         assert_eq!(s["ok"]["hits"][0]["id"], 43003016, "{s}");
         let s = l.rpc("search", &json!({ "bible": "KJV", "query": "H430", "mode": "strongs" }));
         assert!(s["ok"]["total"].as_u64().unwrap() > 2000);
+        // near: "God" and "loved" within 2 words (John 3:16 "God so loved"), and exclusion
+        let s = l.rpc("search", &json!({ "bible": "KJV", "query": "god loved /2", "mode": "near", "scope": "book:43" }));
+        assert!(s["ok"]["hits"].as_array().unwrap().iter().any(|h| h["id"] == 43003016), "{s}");
+        let all = l.rpc("search", &json!({ "bible": "KJV", "query": "faith", "mode": "all" }))["ok"]["total"].as_u64().unwrap();
+        let without = l.rpc("search", &json!({ "bible": "KJV", "query": "faith -works", "mode": "all" }))["ok"]["total"].as_u64().unwrap();
+        assert!(without < all && without > 0);
+    }
+
+    #[test]
+    fn user_bible_import() {
+        let mut l = lib();
+        let r = l.rpc("bible_add", &json!({ "abbr": "MINE", "name": "My Bible", "lang": "es", "verses": [[43003016, "Porque de tal manera amó Dios al mundo"], [70001001, "apocrypha dropped"]] }));
+        assert_eq!(r["ok"], 1, "{r}");
+        let info = l.rpc("info", &json!({}));
+        assert!(info["ok"]["bibles"].as_array().unwrap().iter().any(|b| b["abbr"] == "MINE" && b["lang"] == "es"));
+        let ch = l.rpc("chapter", &json!({ "bibles": ["MINE"], "book": 43, "chapter": 3 }));
+        assert!(ch.to_string().contains("amó Dios"), "{ch}");
+        let s = l.rpc("search", &json!({ "bible": "MINE", "query": "mundo", "mode": "all" }));
+        assert_eq!(s["ok"]["total"], 1, "{s}");
+        assert!(l.rpc("bible_add", &json!({ "abbr": "KJV", "verses": [[1001001, "x"]] }))["error"].is_string());
+        assert_eq!(l.rpc("bible_remove", &json!({ "abbr": "MINE" }))["ok"], true);
+        let info = l.rpc("info", &json!({}));
+        assert!(!info["ok"]["bibles"].as_array().unwrap().iter().any(|b| b["abbr"] == "MINE"));
     }
 
     #[test]

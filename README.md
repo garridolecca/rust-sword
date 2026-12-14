@@ -18,6 +18,7 @@ Step-by-step install page: **https://garridolecca.github.io/rust-sword/download.
 
 ### Read
 - **Bibles:** King James Version (1769) with Strong's numbers and words of Christ in red, American Standard Version (1901), World English Bible.
+- **My Bibles:** import a Bible you own (e-Sword `.bbli` or unprotected `.bblx`, MySword, MyBible, USFM, OSIS, Zefania XML or plain text). It stays on your device only: never uploaded or synced. Protected (encrypted) modules can't be opened.
 - **Parallel view:** put two or three translations side by side, verse aligned. **Compare** shows one verse in every translation.
 - Paragraph or verse-per-line layout, serif or sans text, light, sepia and dark themes.
 - **Show or hide panels:** read the Bible alone, the commentary alone, or both side by side (drag the divider to resize).
@@ -52,7 +53,8 @@ offline copy of installed modules. The web app downloads one Bible book at a tim
 - **Strong's lexicon:** hover any KJV word for the Hebrew or Greek lemma and gloss. Click it for the full entry, a chart of how the KJV translates the word, and *find all occurrences*.
 - **Easton's Bible Dictionary** (1897): topics in the current chapter are suggested automatically. Type-ahead lookup.
 - **Cross references:** about 340,000 links from OpenBible.info, ranked by votes, with verse previews.
-- **Search:** all words, any word, exact phrase, wildcards (`believ*`) or Strong's numbers (`G26`, `H430`). Scope it to the whole Bible, OT, NT or one book. A per-book distribution chart lets you click a bar to narrow the search.
+- **Reverse interlinear:** the Hebrew or Greek word under each tagged English word (Settings → Layout); tap a word for the lexicon. Grammar descriptions follow the interface language.
+- **Search:** all words, any word, exact phrase, words near each other (`faith works /3`), exclusions (`faith -works`), wildcards (`believ*`) or Strong's numbers (`G26`, `H430`); or the full text of the dictionaries and the history & classics books. Scope it to the whole Bible, OT, NT or one book. A per-book distribution chart lets you click a bar to narrow the search.
 
 ### Your study
 - Five highlight colours, verse notes, bookmarks.
@@ -88,6 +90,8 @@ cargo install wasm-pack
 
 # tests
 cargo test -p rsword-core
+# on a Windows PC where Smart App Control blocks local Rust builds, run them in WSL instead:
+wsl -d Ubuntu-24.04 -- bash tools/test_rust_wsl.sh
 
 # regenerate data (sources go in data-raw/, see tools/build_data.py)
 python -I tools/build_data.py

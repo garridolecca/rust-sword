@@ -129,3 +129,22 @@ mod tests {
         assert_eq!(strongs("a{H1} b{G2}"), vec!["H1", "G2"]);
     }
 }
+
+/// HTML (dictionary entries) -> plain text: tags removed, common entities decoded.
+pub fn strip_html(src: &str) -> String {
+    let mut out = String::with_capacity(src.len());
+    let mut in_tag = false;
+    for c in src.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => {
+                in_tag = false;
+                out.push(' ');
+            }
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    let out = out.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&nbsp;", " ");
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
