@@ -210,6 +210,19 @@ ES_PATTERNS.push(
   [/^about (\d+(?:\.\d+)?) MB$/, "unos $1 MB"],
 );
 
+
+// ---- Spanish topics (topics-es)
+Object.assign(ES, {
+  "Search 5,900 topics: faith, prayer, Abraham, temptation…": "Buscar entre 5.900 temas: fe, oración, Abraham, tentación…",
+  "Loading topics…": "Cargando temas…",
+  "Topics need an internet connection the first time.": "Los temas necesitan conexión a internet la primera vez.",
+});
+ES_PATTERNS.push(
+  [/^← Topics on (.+)$/, "← Temas sobre $1"],
+  [/^No topic cites (.+)\. Search above\.$/, "Ningún tema cita $1. Busca arriba."],
+  [/^No topic matches “(.+)”\.$/, "Ningún tema coincide con “$1”."],
+);
+
 let lang = "en";
 let observer = null;
 const originals = new WeakMap(); // node -> original English text

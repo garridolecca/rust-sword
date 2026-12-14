@@ -227,7 +227,7 @@ const langOf = (r) => String(r?.lang || "en").slice(0, 2).toLowerCase();
 const inLang = (r) => langOf(r) === getLang();
 const langBibles = () => { const l = (S.info?.bibles || []).filter(inLang); return l.length ? l : S.info?.bibles || []; };
 // study tabs whose content exists only in English (hidden while the interface is in Spanish)
-const EN_ONLY_TABS = ["hymns", "topics", "illus", "dictionary"];
+const EN_ONLY_TABS = ["hymns", "illus", "dictionary"]; // topics: topics-es (machine-translated) in Spanish
 const tabAllowed = (t) => getLang() !== "es" || !EN_ONLY_TABS.includes(t) || (t === "dictionary" && (S.info?.dictionaries || []).some(inLang));
 /** Keep the open Bibles, tabs and study tab within the interface language. */
 function enforceLanguage() {
@@ -463,8 +463,8 @@ async function renderChapter() {
   }
   const prevB = S.chapter > 1 || S.book > 1, nextB = true;
   body += `<div class="chapter-footer">
-      <button data-nav="-1" ${prevB ? "" : "hidden"}>← Previous chapter</button>
-      <button data-nav="1" ${nextB ? "" : "hidden"}>Next chapter →</button></div>`;
+      <button data-nav="-1" ${prevB ? "" : "hidden"}>${t("← Previous chapter")}</button>
+      <button data-nav="1" ${nextB ? "" : "hidden"}>${t("Next chapter →")}</button></div>`;
   bt.innerHTML = head + body;
 }
 
@@ -628,7 +628,7 @@ async function renderVerseStudy(stale) {
   const ill = es ? [] : await illustrationsFor(id).catch(() => []);
   if (stale()) return;
   if (ill.length) html += `<section class="vs-sec"><h4>Illustrations <small>Spurgeon</small></h4>${ill.slice(0, 4).map((x) => `<article class="vs-comm"><header><b>${esc(x.title)}</b><small>${esc(x.source || "")}</small></header><p>${esc(x.text.length > 360 ? x.text.slice(0, x.text.lastIndexOf(" ", 360)) + "…" : x.text)}</p></article>`).join("")}</section>`;
-  const topics = es ? [] : await topicsFor(id).catch(() => []);
+  const topics = await topicsFor(id).catch(() => []);
   if (stale()) return;
   const conf = await confessionsFor(id).catch(() => []);
   if (stale()) return;
@@ -1744,7 +1744,7 @@ function renderAbout(body) {
     More Bibles: JPS (1917), Revised Version (1885), Brenton's Septuagint (1851), Webster (1833), Bible in Basic English, Weymouth NT, Murdock NT (eBible.org and CrossWire, public domain).<br>
     Dictionaries: American Tract Society Bible Dictionary (1859), public domain; Webster's 1828 Dictionary (CrossWire, CC BY-SA 4.0).<br>
     Books: Josephus (Whiston), Foxe, Augustine (Pusey, Dods), Thomas à Kempis (Benham) and Brother Lawrence from Project Gutenberg; Edersheim from the Christian Classics Ethereal Library; Bruce and Ramsay scanned by the Internet Archive (scanning errors repaired automatically). All public domain.<br>
-    Spanish: Strong's definitions, Easton's dictionary and Edersheim's <i>Sketches</i> and <i>The Temple</i> are machine translations (Qwen3-4B on a local GPU) of the public-domain English texts and may contain errors.<br>
+    Spanish: Strong's definitions, Easton's dictionary, the topics of Nave and Torrey and Edersheim's <i>Sketches</i> and <i>The Temple</i> are machine translations (Qwen3-4B on a local GPU) of the public-domain English texts and may contain errors.<br>
     My Bibles: Bibles you import stay only on your device; they are never uploaded or synced.<br>
     Dictionaries: Easton (1897), Smith (1863), ISBE (1915), Hitchcock (1869), public domain, from CrossWire SWORD modules.<br>
     Creeds, confessions &amp; catechisms: public-domain texts via Creeds.json (Unlicense). Church Fathers: Schaff &amp; Wace, ANF and NPNF, public domain.<br>
@@ -2899,30 +2899,34 @@ async function illustrationsFor(id) {
   const d = await dataFile("illus", `${pad2(bookOf(id))}.json.gz`);
   return (d[id] || []).map(([title, point, text, source, titleEs, sermon]) => ({ title: getLang() === "es" && titleEs ? titleEs : title, point, text, source, sermon }));
 }
+/** Nave + Torrey: topics/ in English, topics-es/ (names and headings machine-translated) in Spanish. */
+const topicsSet = () => (getLang() === "es" ? "topics-es" : "topics");
 async function topicsFor(id) {
-  const d = await dataFile("topics", `v-${pad2(bookOf(id))}.json.gz`).catch(() => ({}));
+  const d = await dataFile(topicsSet(), `v-${pad2(bookOf(id))}.json.gz`).catch(() => ({}));
   return (d[id] || []).slice(0, 18);
 }
 
 // ---- Topics tab: Nave's Topical Bible + Torrey's Topical Textbook
 const TOPIC_SRC = { Nave: "Nave's Topical Bible (1896)", Torrey: "Torrey's New Topical Textbook (1897)" };
+const TOPIC_SRC_ES = { Nave: "Biblia temática de Nave (1896) · traducción automática", Torrey: "Libro temático de Torrey (1897) · traducción automática" };
 async function renderTopics(stale) {
   const head = $("#study-head"), body = $("#study-body");
   head.innerHTML = `<input class="field" id="topic-q" placeholder="Search 5,900 topics: faith, prayer, Abraham, temptation…" value="${esc(S.topicQ || "")}" />`;
   body.innerHTML = '<p class="muted">Loading topics…</p>';
-  const ix = await dataIndex("topics");
+  const ix = await dataIndex(topicsSet());
   if (stale()) return;
   if (!ix) { body.innerHTML = '<p class="muted">Topics need an internet connection the first time.</p>'; return; }
   await renderTopicsBody(stale);
 }
 async function renderTopicsBody(stale = () => false) {
   const body = $("#study-body");
-  const ix = await dataIndex("topics");
-  const q = (S.topicQ || "").trim().toLowerCase();
+  const ix = await dataIndex(topicsSet());
+  const fold = (x) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = fold((S.topicQ || "").trim());
   if (q) {
     const seen = new Set();
-    const hits = ix.topics.filter(([n]) => n.toLowerCase().includes(q) && !seen.has(n) && seen.add(n))
-      .sort((a, b) => (a[0].toLowerCase().startsWith(q) ? 0 : 1) - (b[0].toLowerCase().startsWith(q) ? 0 : 1)).slice(0, 120);
+    const hits = ix.topics.filter(([n]) => fold(n).includes(q) && !seen.has(n) && seen.add(n))
+      .sort((a, b) => (fold(a[0]).startsWith(q) ? 0 : 1) - (fold(b[0]).startsWith(q) ? 0 : 1)).slice(0, 120);
     body.innerHTML = hits.length ? `<div class="term-chips">${hits.map(([n]) => `<button data-topic="${esc(n)}">${esc(n)}</button>`).join("")}</div>` : `<p class="muted">No topic matches “${esc(S.topicQ)}”.</p>`;
     return;
   }
@@ -2930,10 +2934,10 @@ async function renderTopicsBody(stale = () => false) {
     const rows = ix.topics.filter(([n]) => n === S.topic);
     let html = `<button class="link-btn" data-topic-back>← Topics on ${esc(refLabel(vid(S.book, S.chapter, S.verse)))}</button><h2 class="topic-title">${esc(S.topic)}</h2>`;
     for (const [n, src, letters] of rows) {
-      const d = await dataFile("topics", `t-${letters}.json.gz`).catch(() => ({}));
+      const d = await dataFile(topicsSet(), `t-${letters}.json.gz`).catch(() => ({}));
       if (stale()) return;
       const h = d[`${n}|${src}`];
-      if (h) html += `<div class="topic-src">${esc(TOPIC_SRC[src] || src)}</div><div class="topic-body">${h}</div>`;
+      if (h) html += `<div class="topic-src">${esc((getLang() === "es" ? TOPIC_SRC_ES : TOPIC_SRC)[src] || src)}</div><div class="topic-body">${h}</div>`;
     }
     body.innerHTML = html;
     body.scrollTop = 0;
@@ -3474,13 +3478,14 @@ async function offlinePack(btn, sel) {
   const jobs = [];
   const add = (name, files) => files.forEach((f) => jobs.push([name, f]));
   const ix = {};
-  for (const n of ["interlinear", "confessions", "topics", "illus", "geo", "lexicons", "books"]) ix[n] = await dataIndex(n);
+  for (const n of ["interlinear", "confessions", "illus", "geo", "lexicons", "books"]) ix[n] = await dataIndex(n);
+  ix.topics = await dataIndex(topicsSet());
   if (sel.has("study")) {
     if (ix.lexicons) add("lexicons", [...(ix.lexicons.files || []), ...(ix.lexicons.es && getLang() === "es" ? [ix.lexicons.es.file] : [])]);
     if (ix.books) add("books", ix.books.books.map((b) => `v-${pad2(b)}.json.gz`));
     if (ix.interlinear) add("interlinear", [...Array.from({ length: 66 }, (_, i) => `${pad2(i + 1)}.json.gz`), ...(ix.interlinear.wsFiles || [])]);
     if (ix.confessions) add("confessions", [...ix.confessions.docs.filter(inLang).map((d) => `${d.id}.json`), ...ix.confessions.books.map((b) => `v-${pad2(b)}.json.gz`)]);
-    if (ix.topics) add("topics", [...new Set(ix.topics.topics.map((t) => `t-${t[2]}.json.gz`)), ...Array.from({ length: 66 }, (_, i) => `v-${pad2(i + 1)}.json.gz`)]);
+    if (ix.topics) add(topicsSet(), [...new Set(ix.topics.topics.map((t) => `t-${t[2]}.json.gz`)), ...Array.from({ length: 66 }, (_, i) => `v-${pad2(i + 1)}.json.gz`)]);
     if (ix.illus) add("illus", ix.illus.books.map((b) => `${pad2(b)}.json.gz`));
     if (ix.geo) add("geo", ["places.json", "events.json", ...ix.geo.books.map((b) => `v-${pad2(b)}.json.gz`)]);
   }
