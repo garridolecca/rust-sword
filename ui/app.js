@@ -227,7 +227,7 @@ const langOf = (r) => String(r?.lang || "en").slice(0, 2).toLowerCase();
 const inLang = (r) => langOf(r) === getLang();
 const langBibles = () => { const l = (S.info?.bibles || []).filter(inLang); return l.length ? l : S.info?.bibles || []; };
 // study tabs whose content exists only in English (hidden while the interface is in Spanish)
-const EN_ONLY_TABS = ["hymns", "illus", "dictionary"]; // topics: topics-es (machine-translated) in Spanish
+const EN_ONLY_TABS = ["dictionary"]; // topics, illustrations and hymns have machine-translated Spanish sets
 const tabAllowed = (t) => getLang() !== "es" || !EN_ONLY_TABS.includes(t) || (t === "dictionary" && (S.info?.dictionaries || []).some(inLang));
 /** Keep the open Bibles, tabs and study tab within the interface language. */
 function enforceLanguage() {
@@ -586,7 +586,7 @@ async function renderVerseStudy(stale) {
   body.innerHTML = '<p class="muted">Gathering everything on this verse…</p>';
   const [cmp, xr, hy] = await Promise.all([
     rpc("compare", { id }), rpc("xrefs", { id, bible: S.bibles[0] }).catch(() => ({ items: [] })),
-    rpc("hymns", { book: S.book, chapter: S.chapter, verse: S.verse }).catch(() => ({ verse: [] })),
+    hymnsAt({ book: S.book, chapter: S.chapter, verse: S.verse }).catch(() => ({ verse: [] })),
   ]);
   if (stale()) return;
   const want = [...new Set([...S.bibles, getLang() === "es" ? "RV1909" : "KJV"])];
@@ -623,9 +623,9 @@ async function renderVerseStudy(stale) {
     : `<p class="muted">No installed commentary speaks to this verse. <a href="#" data-open-modules="commentary">Add commentaries</a>.</p>`}
     ${speak.length > 1 ? `<button class="btn ghost sm" data-compare-comms>Compare side by side</button>` : ""}</section>`;
   if (xr.items?.length) html += `<section class="vs-sec"><h4>Cross references</h4>${xr.items.slice(0, 8).map((x) => `<button class="xref" data-goto="${x.start}"><b>${esc(x.label)}</b><span>${esc(x.text)}</span></button>`).join("")}${xr.items.length > 8 ? `<button class="link-btn" data-tab-go="xrefs">All ${xr.items.length} cross references →</button>` : ""}</section>`;
-  const es = getLang() === "es"; // hymns, Spurgeon's illustrations and the topical Bibles exist only in English
-  if (hy.verse?.length && !es) html +=`<section class="vs-sec"><h4>Hymns on this verse</h4>${hy.verse.map((h) => `<div class="vs-hymn"><b>${esc(h.verses[0][0] || h.title)}</b><small>${esc(h.author)}</small></div>`).join("")}<button class="link-btn" data-tab-go="hymns">Open hymns →</button></section>`;
-  const ill = es ? [] : await illustrationsFor(id).catch(() => []);
+  const es = getLang() === "es";
+  if (hy.verse?.length) html +=`<section class="vs-sec"><h4>Hymns on this verse</h4>${hy.verse.map((h) => `<div class="vs-hymn"><b>${esc(h.verses[0][0] || h.title)}</b><small>${esc(h.author)}</small></div>`).join("")}<button class="link-btn" data-tab-go="hymns">Open hymns →</button></section>`;
+  const ill = await illustrationsFor(id).catch(() => []);
   if (stale()) return;
   if (ill.length) html += `<section class="vs-sec"><h4>Illustrations <small>Spurgeon</small></h4>${ill.slice(0, 4).map((x) => `<article class="vs-comm"><header><b>${esc(x.title)}</b><small>${esc(x.source || "")}</small></header><p>${esc(x.text.length > 360 ? x.text.slice(0, x.text.lastIndexOf(" ", 360)) + "…" : x.text)}</p></article>`).join("")}</section>`;
   const topics = await topicsFor(id).catch(() => []);
@@ -833,6 +833,18 @@ async function updateCoverage(tabs, stale) {
 }
 
 // ---- Hymns for this text (Watts, Olney)
+/** Hymns on a passage; in Spanish the Watts / Olney texts are replaced by their Spanish translation (lexicons/hymns-es). */
+let HYMNS_ES = null;
+async function hymnsAt(args) {
+  const d = await rpc("hymns", args);
+  if (getLang() !== "es") return d;
+  const ix = await dataIndex("lexicons");
+  if (!ix?.hymns_es) return { verse: [], chapter: [] };
+  HYMNS_ES ||= dataFile("lexicons", ix.hymns_es.file).catch(() => (HYMNS_ES = null, {}));
+  const m = await HYMNS_ES;
+  const tr = (h) => { const x = m?.[`${h.collection}|${h.title}|${h.meter || ""}|${h.argument || ""}`]; return x ? { ...h, title: x.title, argument: x.argument, verses: x.verses, es: true } : null; };
+  return { verse: (d.verse || []).map(tr).filter(Boolean), chapter: (d.chapter || []).map(tr).filter(Boolean) };
+}
 const hymnCard = (h, open) => `<article class="hymn${open ? " open" : ""}" data-hymn-title="${esc(h.title)}" data-hymn-author="${esc(h.author)}" data-hymn-coll="${esc(h.collection)}">
   <header data-hymn-toggle><b>${esc(h.verses[0][0] || h.title)}</b><small>${esc(h.author)} · ${esc(h.collection)}, ${esc(h.title)}${h.meter ? " · " + esc(h.meter) : ""}</small>
     <span class="hymn-ref"><a href="#" data-goto="${h.start}">${esc(h.label)}</a>${h.argument ? ` · <i data-noi18n>${esc(h.argument)}</i>` : ""}</span></header>
@@ -844,13 +856,13 @@ async function renderHymns(stale) {
   const head = $("#study-head"), body = $("#study-body");
   const id = vid(S.book, S.chapter, S.verse);
   head.innerHTML = `<h3>Hymns · ${esc(refLabel(id))}</h3>`;
-  const d = await rpc("hymns", { book: S.book, chapter: S.chapter, verse: S.verse });
+  const d = await hymnsAt({ book: S.book, chapter: S.chapter, verse: S.verse });
   if (stale()) return;
   let html = "";
   if (d.verse.length) html += d.verse.map((h, i) => hymnCard(h, i === 0)).join("");
   else html += `<p class="muted">No hymn is written on ${esc(refLabel(id))}.</p>`;
   if (d.chapter.length) html += `<div class="res-type">Also on ${esc(bookName(S.book))} ${S.chapter}</div>` + d.chapter.map((h) => hymnCard(h, false)).join("");
-  html += `<p class="muted" style="font-size:12px;margin-top:14px">Isaac Watts, <i>Psalms and Hymns</i> (1707–1719); John Newton &amp; William Cowper, <i>Olney Hymns</i> (1779). Public domain.</p>`;
+  html += `<p class="muted" style="font-size:12px;margin-top:14px">Isaac Watts, <i>Psalms and Hymns</i> (1707–1719); John Newton &amp; William Cowper, <i>Olney Hymns</i> (1779). Public domain.${getLang() === "es" ? " Traducción automática del sentido (no para cantar)." : ""}</p>`;
   body.innerHTML = html;
   body.scrollTop = 0;
 }
@@ -1586,26 +1598,38 @@ const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "
 async function renderDevotional() {
   const el = $("#devo");
   if (!el) return;
-  el.hidden = getLang() === "es"; // Spurgeon's Morning and Evening is only in English
+  const es = getLang() === "es";
+  // Spanish: "Mañana y tarde" (machine translation in lexicons/devotional-es); hidden if it is not available
+  const esDevo = es ? await devotionalEs().catch(() => null) : null;
+  el.hidden = es && !esDevo;
   if (el.hidden) return;
   if (!DEVO.date) { DEVO.date = new Date(); DEVO.time = DEVO.date.getHours() < 15 ? "am" : "pm"; }
   const d = DEVO.date;
   const key = `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}-${DEVO.time}`;
   let e = null;
   try { e = await rpc("devotional", { key }); } catch {}
+  if (e && esDevo) e = esDevo[key] ? { ...e, ...esDevo[key], label: refLabel(e.ref) } : null;
   const dayLabel = getLang() === "es" ? `${d.getDate()} de ${MESES[d.getMonth()]}` : `${MONTHS[d.getMonth()]} ${d.getDate()}`;
   el.innerHTML = `<div class="devo-head">
       <button class="icon-btn sm" data-devo="-1" title="Previous reading"><svg><use href="#i-chev-left"/></svg></button>
       <div class="devo-when"><b>${esc(dayLabel)}</b>
-        <span class="seg mini-seg"><button data-devo-time="am" class="${DEVO.time === "am" ? "on" : ""}">Morning</button><button data-devo-time="pm" class="${DEVO.time === "pm" ? "on" : ""}">Evening</button></span></div>
+        <span class="seg mini-seg"><button data-devo-time="am" class="${DEVO.time === "am" ? "on" : ""}">${es ? "Mañana" : "Morning"}</button><button data-devo-time="pm" class="${DEVO.time === "pm" ? "on" : ""}">${es ? "Tarde" : "Evening"}</button></span></div>
       <button class="icon-btn sm" data-devo="1" title="Next reading"><svg><use href="#i-chev-right"/></svg></button>
     </div>
     ${e ? `<blockquote class="devo-quote" data-noi18n>${esc(e.quote)}</blockquote>
       ${e.ref ? `<a href="#" class="devo-ref" data-goto="${e.ref}">${esc(e.label || refLabel(e.ref))}</a>` : ""}
       <div class="devo-text" data-noi18n>${e.html}</div>
       <div class="devo-actions"><button class="btn ghost" data-devo-speak><svg><use href="#i-speaker"/></svg>Read aloud</button></div>
-      <p class="muted" style="font-size:12px">C. H. Spurgeon, <i>Morning and Evening</i> (1865) · public domain</p>` : '<p class="muted">Loading…</p>'}`;
+      <p class="muted" style="font-size:12px">${es ? "C. H. Spurgeon, <i>Mañana y tarde</i> (1865) · traducción automática; versículo de la Reina-Valera 1909" : "C. H. Spurgeon, <i>Morning and Evening</i> (1865) · public domain"}</p>` : '<p class="muted">Loading…</p>'}`;
   el.dataset.title = e ? `${DEVO.time === "am" ? "Morning" : "Evening"}, ${MONTHS[d.getMonth()]} ${d.getDate()}` : "";
+}
+
+let DEVO_ES = null;
+async function devotionalEs() {
+  const ix = await dataIndex("lexicons");
+  if (!ix?.devotional_es) return null;
+  DEVO_ES ||= dataFile("lexicons", ix.devotional_es.file).catch(() => (DEVO_ES = null));
+  return DEVO_ES;
 }
 
 function devoStep(n) {
@@ -1744,7 +1768,7 @@ function renderAbout(body) {
     More Bibles: JPS (1917), Revised Version (1885), Brenton's Septuagint (1851), Webster (1833), Bible in Basic English, Weymouth NT, Murdock NT (eBible.org and CrossWire, public domain).<br>
     Dictionaries: American Tract Society Bible Dictionary (1859), public domain; Webster's 1828 Dictionary (CrossWire, CC BY-SA 4.0).<br>
     Books: Josephus (Whiston), Foxe, Augustine (Pusey, Dods), Thomas à Kempis (Benham) and Brother Lawrence from Project Gutenberg; Edersheim from the Christian Classics Ethereal Library; Bruce and Ramsay scanned by the Internet Archive (scanning errors repaired automatically). All public domain.<br>
-    Spanish: Strong's definitions, Easton's dictionary, the topics of Nave and Torrey and Edersheim's <i>Sketches</i> and <i>The Temple</i> are machine translations (Qwen3-4B on a local GPU) of the public-domain English texts and may contain errors.<br>
+    Spanish: Strong's definitions, Easton's dictionary, the topics of Nave and Torrey, the Spurgeon/Puritan illustrations, the Watts and Olney hymns (meaning, not singable), Spurgeon's <i>Morning and Evening</i> and Edersheim's <i>Sketches</i> and <i>The Temple</i> are machine translations (Qwen3-4B on a local GPU) of the public-domain English texts and may contain errors.<br>
     My Bibles: Bibles you import stay only on your device; they are never uploaded or synced.<br>
     Dictionaries: Easton (1897), Smith (1863), ISBE (1915), Hitchcock (1869), public domain, from CrossWire SWORD modules.<br>
     Creeds, confessions &amp; catechisms: public-domain texts via Creeds.json (Unlicense). Church Fathers: Schaff &amp; Wace, ANF and NPNF, public domain.<br>
@@ -2301,7 +2325,7 @@ function bindEvents() {
       if (dv.dataset.devo) return devoStep(+dv.dataset.devo);
       if (dv.dataset.devoTime) { DEVO.time = dv.dataset.devoTime; return renderDevotional(); }
       if (speaking()) return stopSpeaking();
-      return speakText(($(".devo-quote")?.textContent || "") + ". " + ($(".devo-text")?.innerText || ""));
+      return speakText(($(".devo-quote")?.textContent || "") + ". " + ($(".devo-text")?.innerText || ""), getLang());
     }
     const ht = e.target.closest("[data-hymn-toggle]");
     if (ht && !e.target.closest("a")) { ht.closest(".hymn").classList.toggle("open"); return; }
@@ -2893,10 +2917,12 @@ async function dataFile(name, file) {
 }
 const pad2 = (b) => String(b).padStart(2, "0");
 
+/** Spurgeon / Puritan illustrations: illus/ in English, illus-es/ (machine-translated) in Spanish. */
+const illusSet = () => (getLang() === "es" ? "illus-es" : "illus");
 async function illustrationsFor(id) {
-  const ix = await dataIndex("illus");
+  const ix = await dataIndex(illusSet());
   if (!ix?.books?.includes(bookOf(id))) return [];
-  const d = await dataFile("illus", `${pad2(bookOf(id))}.json.gz`);
+  const d = await dataFile(illusSet(), `${pad2(bookOf(id))}.json.gz`);
   return (d[id] || []).map(([title, point, text, source, titleEs, sermon]) => ({ title: getLang() === "es" && titleEs ? titleEs : title, point, text, source, sermon }));
 }
 /** Nave + Torrey: topics/ in English, topics-es/ (names and headings machine-translated) in Spanish. */
@@ -2962,9 +2988,9 @@ async function renderIllustrations(stale) {
   if (!list.length) {
     // nothing on the verse: show the chapter's
     near = true;
-    const ix = await dataIndex("illus");
+    const ix = await dataIndex(illusSet());
     if (ix?.books?.includes(S.book)) {
-      const d = await dataFile("illus", `${pad2(S.book)}.json.gz`);
+      const d = await dataFile(illusSet(), `${pad2(S.book)}.json.gz`);
       const lo = vid(S.book, S.chapter, 0), hi = vid(S.book, S.chapter, 999);
       list = Object.entries(d).filter(([k]) => +k > lo && +k < hi).flatMap(([k, arr]) => arr.slice(0, 2).map(([title, point, text, source, titleEs]) => ({ title: getLang() === "es" && titleEs ? titleEs : title, point, text, source, at: +k }))).slice(0, 20);
     }
@@ -3209,7 +3235,7 @@ async function researchVerseToSermon(id) {
     if (text) items.push({ type: "quote", text: text.length > 700 ? text.slice(0, text.lastIndexOf(" ", 680)) + "…" : text, src: `${m.author ? m.author + ", " : ""}${m.name} · ${sec.label || refLabel(id)}`, ref: id });
   }
   // illustrations (English collection)
-  if (!es) for (const x of (await illustrationsFor(id).catch(() => [])).slice(0, 2)) items.push({ type: "illus", text: `${x.title}: ${x.text}`, src: x.source, ref: id });
+  for (const x of (await illustrationsFor(id).catch(() => [])).slice(0, 2)) items.push({ type: "illus", text: `${x.title}: ${x.text}`, src: x.source, ref: id });
   const sr = curSermon();
   for (const it of items) sr.items.push({ id: newId(), ...it });
   sr.updated = Date.now();
@@ -3478,15 +3504,16 @@ async function offlinePack(btn, sel) {
   const jobs = [];
   const add = (name, files) => files.forEach((f) => jobs.push([name, f]));
   const ix = {};
-  for (const n of ["interlinear", "confessions", "illus", "geo", "lexicons", "books"]) ix[n] = await dataIndex(n);
+  for (const n of ["interlinear", "confessions", "geo", "lexicons", "books"]) ix[n] = await dataIndex(n);
+  ix.illus = await dataIndex(illusSet());
   ix.topics = await dataIndex(topicsSet());
   if (sel.has("study")) {
-    if (ix.lexicons) add("lexicons", [...(ix.lexicons.files || []), ...(ix.lexicons.es && getLang() === "es" ? [ix.lexicons.es.file] : [])]);
+    if (ix.lexicons) add("lexicons", [...(ix.lexicons.files || []), ...(getLang() === "es" ? [ix.lexicons.es?.file, ix.lexicons.hymns_es?.file].filter(Boolean) : [])]);
     if (ix.books) add("books", ix.books.books.map((b) => `v-${pad2(b)}.json.gz`));
     if (ix.interlinear) add("interlinear", [...Array.from({ length: 66 }, (_, i) => `${pad2(i + 1)}.json.gz`), ...(ix.interlinear.wsFiles || [])]);
     if (ix.confessions) add("confessions", [...ix.confessions.docs.filter(inLang).map((d) => `${d.id}.json`), ...ix.confessions.books.map((b) => `v-${pad2(b)}.json.gz`)]);
     if (ix.topics) add(topicsSet(), [...new Set(ix.topics.topics.map((t) => `t-${t[2]}.json.gz`)), ...Array.from({ length: 66 }, (_, i) => `v-${pad2(i + 1)}.json.gz`)]);
-    if (ix.illus) add("illus", ix.illus.books.map((b) => `${pad2(b)}.json.gz`));
+    if (ix.illus) add(illusSet(), ix.illus.books.map((b) => `${pad2(b)}.json.gz`));
     if (ix.geo) add("geo", ["places.json", "events.json", ...ix.geo.books.map((b) => `v-${pad2(b)}.json.gz`)]);
   }
   if (sel.has("books")) {
@@ -4018,9 +4045,9 @@ async function renderFamily(body) {
   const refs = []; for (let x = a; x <= z; x++) refs.push(x);
   const vs = await rpc("verses", { bible: S.bibles[0], refs });
   const qs = FAMILY_Q[n % FAMILY_Q.length];
-  let hy = await rpc("hymns", { book: bookOf(a), chapter: Math.floor(a / 1000) % 1000, verse: a % 1000 }).catch(() => null);
-  let hymn = getLang() === "es" ? null : hy?.verse?.[0] || hy?.chapter?.[0]; // the hymns are English
-  if (!hymn && getLang() !== "es") { hy = await rpc("hymns", { book: 19, chapter: (n % 150) + 1, verse: 1 }).catch(() => null); hymn = hy?.verse?.[0] || hy?.chapter?.[0]; }
+  let hy = await hymnsAt({ book: bookOf(a), chapter: Math.floor(a / 1000) % 1000, verse: a % 1000 }).catch(() => null);
+  let hymn = hy?.verse?.[0] || hy?.chapter?.[0];
+  if (!hymn) { hy = await hymnsAt({ book: 19, chapter: (n % 150) + 1, verse: 1 }).catch(() => null); hymn = hy?.verse?.[0] || hy?.chapter?.[0]; }
   const label = `${refLabel(a)}–${z % 1000}`;
   body.innerHTML = `<div class="family">
     <div class="family-nav"><button class="btn ghost sm" data-family-shift="-1">‹ Yesterday</button><span>${new Date(Date.now() + (U.settings.familyShift || 0) * 864e5).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</span><button class="btn ghost sm" data-family-shift="1">Tomorrow ›</button></div>
